@@ -15,7 +15,10 @@ export default function Home() {
   const [game, setGame] = useState<HedgeHogMode | null>(null);
   const spawnHedgehog = async (count: number) => {
     for (let i = 0; i < count; i++) {
-      game?.spawnHedgehog({
+      // A stopped game is single-use: its pixi stage is gone, so spawning into
+      // it throws. Also covers "stop game" clicked mid-way through a batch.
+      if (!game || game.isDestroyed) return;
+      game.spawnHedgehog({
         id: uniqueId("hedgehog-"),
         controls_enabled: false,
         accessories: getRandomAccessoryCombo(),
@@ -47,7 +50,14 @@ export default function Home() {
             Spawn 100 hedgehogs
           </Button>
 
-          <Button onClick={() => game?.destroy()}>Stop game</Button>
+          <Button
+            onClick={() => {
+              game?.destroy();
+              setGame(null);
+            }}
+          >
+            Stop game
+          </Button>
 
           <Link href="/config">
             <Button>Config</Button>

@@ -1,4 +1,4 @@
-import { ComponentType, useEffect, useState } from "react";
+import { ComponentType, useEffect, useRef, useState } from "react";
 import { HedgeHogMode, HedgehogModeConfig } from "./hedgehog-mode";
 import { HedgehogModeUI } from "./ui/GameUI";
 import { styles } from "./ui/styles";
@@ -62,10 +62,16 @@ export function HedgehogModeRenderer({
   style?: React.CSSProperties;
 }) {
   const [game, setGame] = useState<HedgeHogMode | null>(null);
+  // `game` state lags a render behind, and React 19 Strict Mode calls ref
+  // callbacks twice on mount, so a state check alone let two games boot into
+  // the same container (the host got the second one, drawn off-screen below
+  // the first). A ref updates synchronously, so this allows exactly one.
+  const gameRef = useRef<HedgeHogMode | null>(null);
   const ShadowDiv = useShadowDiv();
 
   const setupHedgehogMode = async (container: HTMLDivElement) => {
     const hedgeHogMode = new HedgeHogMode(config);
+    gameRef.current = hedgeHogMode;
     setGame(hedgeHogMode);
     await hedgeHogMode.render(container);
     if (hedgeHogMode.isDestroyed) {
@@ -93,7 +99,7 @@ export function HedgehogModeRenderer({
       <div
         className="GameContainer"
         ref={(el) => {
-          if (el && !game) {
+          if (el && !gameRef.current) {
             setupHedgehogMode(el);
           }
         }}

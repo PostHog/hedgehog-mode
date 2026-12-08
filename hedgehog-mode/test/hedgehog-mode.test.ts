@@ -51,6 +51,8 @@ vi.mock("pixi.js", () => {
     AnimatedSprite: class {},
     Sprite: class {},
     Graphics: class {},
+    Mesh: class {},
+    MeshGeometry: class {},
     ColorMatrixFilter: class {},
     Texture: class {},
     Spritesheet: class {},
@@ -113,8 +115,16 @@ describe("HedgeHogMode lifecycle", () => {
   it("does not mistake visual scale overshoot for a rampage", () => {
     const actor = Object.create(HedgehogActor.prototype) as HedgehogActor;
     actor.sprite = { scale: { y: 2 } } as never;
+    actor.options = {};
 
     expect(actor.isRampaging).toBe(false);
+  });
+
+  it("keeps hogzilla rampaging", () => {
+    const actor = Object.create(HedgehogActor.prototype) as HedgehogActor;
+    actor.options = { skin: "hogzilla" };
+
+    expect(actor.isRampaging).toBe(true);
   });
 
   it("keeps explicitly giant hedgehogs rampaging", () => {

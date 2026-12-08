@@ -5,6 +5,7 @@ import { COLLISIONS } from "../../misc/collisions";
 import {
   HedgehogSkinAbility,
   HogzillaAbility,
+  PigAbility,
   SpiderHogAbility,
 } from "./abilities";
 import { HedgehogActorSkinOption } from "./config";
@@ -34,6 +35,8 @@ export interface HedgehogSkinDefinition {
   collisionMask: number;
   /** Accessory anchor override (defaults to centre when omitted). */
   accessoryAnchor?: { x: number; y: number };
+  /** Permanently rampaging: anything he lands on gets knocked off the page. */
+  alwaysRampaging?: boolean;
   /** Build the skin's active ability, if it has one. */
   createAbility?: (
     actor: HedgehogActor,
@@ -71,6 +74,8 @@ export const HEDGEHOG_SKINS: Record<
   hogzilla: {
     ...DEFAULT_SKIN,
     accessoryAnchor: { x: 0.45, y: 0.5 },
+    // A kaiju who politely steps around your navbar is just a lizard.
+    alwaysRampaging: true,
     createAbility: (actor, game) => new HogzillaAbility(actor, game),
   },
   ghost: {
@@ -88,6 +93,13 @@ export const HEDGEHOG_SKINS: Record<
     // The ghost drifts through everything except the ground.
     collisionMask: COLLISIONS.GROUND,
     accessoryAnchor: { x: 0.4, y: 0.55 },
+  },
+  pig: {
+    ...DEFAULT_SKIN,
+    // A little more pork, a little less spring. Pigs don't fly.
+    body: { ...DEFAULT_SKIN.body, density: 0.0015 },
+    jumpVelocity: -13,
+    createAbility: (actor) => new PigAbility(actor),
   },
 };
 

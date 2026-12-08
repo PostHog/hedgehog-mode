@@ -150,7 +150,7 @@ Next 16 ships its own vendored React canary. With Turbopack, that vendored `reac
 
 Want to add a skin, fix a bug, or just poke around?
 
-Use Node.js 24.18.0 and pnpm 10.29.3. The repository includes an `.nvmrc` for the Node.js version.
+Use Node.js 24.22.3 and pnpm 10.29.3. The repository includes an `.nvmrc` for the Node.js version.
 
 ```sh
 pnpm install
@@ -163,6 +163,16 @@ Repo layout:
 - [`hedgehog-mode/`](./hedgehog-mode) — the published library
 - [`playground/`](./playground) — Next.js demo app (the easiest way to try changes)
 - [`texturepacker/`](./texturepacker) — sprite-sheet generation tooling
+
+Every flag the hedgehog can hold is generated from a few lines of code in
+[`texturepacker/flag-generator/countries/`](./texturepacker/flag-generator/countries),
+not drawn by hand. Edit the spec, then:
+
+```sh
+pnpm flags:preview /tmp/f.png --only nepal   # preview without writing anything
+pnpm flags                                   # regenerate the flags and repack the sprite sheet
+pnpm flags:check                             # what CI runs: is anything stale?
+```
 
 PRs welcome. Bonus points for new accessories.
 

@@ -1,4 +1,5 @@
 import { sample } from "../../misc/utils";
+import type { HedgehogActorFlagOption } from "./flags";
 
 export const HedgehogActorSkinOptions = [
   "default",
@@ -6,9 +7,17 @@ export const HedgehogActorSkinOptions = [
   "robohog",
   "hogzilla",
   "ghost",
+  "pig",
 ] as const;
 
 export type HedgehogActorSkinOption = (typeof HedgehogActorSkinOptions)[number];
+
+export {
+  HedgehogActorFlagOptions,
+  HedgehogActorFlags,
+  searchFlags,
+} from "./flags";
+export type { HedgehogActorFlagInfo, HedgehogActorFlagOption } from "./flags";
 
 export const HedgehogActorColorOptions = [
   "green",
@@ -123,6 +132,7 @@ export type HedgehogActorOptions = {
   id: string;
   player?: boolean;
   skin?: HedgehogActorSkinOption | null;
+  flag?: HedgehogActorFlagOption | null;
   color?: HedgehogActorColorOption | null;
   accessories?: HedgehogActorAccessoryOption[];
   ai_enabled?: boolean;
@@ -131,6 +141,6 @@ export type HedgehogActorOptions = {
   onClick?: () => void;
   friends?: Pick<
     HedgehogActorOptions,
-    "id" | "accessories" | "color" | "skin"
+    "id" | "accessories" | "color" | "skin" | "flag"
   >[];
 };

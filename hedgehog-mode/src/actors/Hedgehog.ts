@@ -7,18 +7,32 @@ import { HedgehogModeInterface, GameElement, UpdateTicker } from "../types";
 import Matter, { Pair } from "matter-js";
 import { SyncedPlatform } from "../items/SyncedPlatform";
 import { ShovedElement } from "../items/ShovedElement";
-import { AnimatedSprite, ColorMatrixFilter, Sprite } from "pixi.js";
+import { AnimatedSprite, ColorMatrixFilter, Container, Sprite } from "pixi.js";
 import { FlameActor } from "../items/Flame";
 import gsap from "gsap";
 import { COLLISIONS } from "../misc/collisions";
 import { HedgehogActorAI } from "./hedgehog/ai";
 import { HedgehogActorControls } from "./hedgehog/controls";
-import { HedgehogActorOptions } from "./hedgehog/config";
+import {
+  HedgehogActorFlagInfo,
+  HedgehogActorFlags,
+  HedgehogActorOptions,
+} from "./hedgehog/config";
 import { HedgehogActorInterface } from "./hedgehog/interface";
 import { applyStaticColor } from "./hedgehog/colors";
 import type { HedgehogSkinAbility } from "./hedgehog/abilities";
 import { getSkinDefinition, HedgehogSkinDefinition } from "./hedgehog/skins";
 import type { SpiderWebActor } from "../items/SpiderWebActor";
+import { BODY_Y_OFFSETS } from "../sprites/body-offsets";
+import { FLAG_CLOTH_ORIGIN, FLAG_GLOBE_CENTER } from "../sprites/flag-layout";
+import { AvailableSkins, type AvailableSpriteFrames } from "../sprites/sprites";
+import { accessoryFrameName } from "../sprites/accessory-frame";
+import { FlagCloth } from "./hedgehog/flag-cloth";
+
+// While holding a flag only these play: waving etc. would need a free paw.
+const FLAG_ANIMATIONS = ["idle", "walk", "jump", "fall"];
+// Radians per second: one full flutter of the cloth every two thirds of a second.
+const FLAG_WAVE_SPEED = Math.PI * 3;
 
 // Horizontal speed a swing must exceed before the hog commits to facing that
 // way. Below it he holds his current facing (hysteresis), so the jittery near-
@@ -52,6 +66,14 @@ export class HedgehogActor extends Actor {
   private abilitySkin?: HedgehogActorOptions["skin"];
   accessorySprites: { [key: string]: Sprite } = {};
   overlayAnimation?: AnimatedSprite;
+  // The held flag/globe (see HedgehogActorFlags). A sibling of `sprite` on the
+  // stage rather than a child, so colour filters don't recolour the flag.
+  flagContainer?: Container;
+  private flagName?: HedgehogActorOptions["flag"];
+  private flagCloth?: FlagCloth;
+  private flagGlobe?: AnimatedSprite;
+  private flagFacingLeft?: boolean;
+  private flagPhase = 0;
   isFlammable = true;
   isDead = false;
   hue = 0;
@@ -153,7 +175,15 @@ export class HedgehogActor extends Actor {
       loop?: boolean;
     } = {}
   ): void {
-    const skin = options.forceSkin ?? this.options.skin ?? "default";
+    if (
+      this.options.flag &&
+      !options.forceSkin &&
+      this.sprite &&
+      !FLAG_ANIMATIONS.includes(sprite)
+    ) {
+      return;
+    }
+    const skin = this.resolveSpriteSkin(options.forceSkin ?? this.options.skin);
     const idleAnimation = `skins/${skin}/idle/tile`;
     const possibleAnimation = `skins/${skin}/${sprite}/tile`;
 
@@ -183,6 +213,33 @@ export class HedgehogActor extends Actor {
     });
     this.sprite!.filters = [this.filter];
     this.sprite!.alpha = this.skinDefinition.spriteAlpha;
+  }
+
+  // The skin whose sprites he's drawn with. Skins we don't know (e.g. a stale
+  // skin saved by an older version) get the default body rather than no
+  // sprite. Ask about the skin, not its idle: spiderhog, robohog and hogzilla
+  // idle on a single frame, so the atlas has no `idle/tile` animation for them.
+  private resolveSpriteSkin(skin: string | null | undefined): string {
+    return skin && AvailableSkins.has(skin) ? skin : "default";
+  }
+
+  // A skin change otherwise only shows on his next walk/jump/fall, so a hog
+  // standing still would keep wearing the old one. Replay what he's doing in
+  // the new skin; if it can't do that, idle, or walk for the skins that idle on
+  // a single frame (which is what they already do when they stop walking).
+  private syncSkinSprite(): void {
+    // A pose or the death animation finishes on its own and repaints in the
+    // right skin then; replaying it here would drop its onComplete.
+    if (!this.currentAnimation || this.posing || this.isDead) {
+      return;
+    }
+    const prefix = `skins/${this.resolveSpriteSkin(this.options.skin)}/`;
+    for (const sprite of [this.currentSprite, "idle", "walk"]) {
+      this.updateSprite(sprite);
+      if (this.currentAnimation.startsWith(prefix)) {
+        return;
+      }
+    }
   }
 
   get currentSprite(): string {
@@ -220,11 +277,16 @@ export class HedgehogActor extends Actor {
   }
 
   updateOptions(options: Partial<HedgehogActorOptions>): void {
+    const previousSkin = this.options.skin;
     this.options = { ...this.options, ...options };
     this.ai.enable(this.options.ai_enabled ?? true);
     this.syncAccessories();
+    this.syncFlag();
     this.syncRigidBody();
     this.syncSkinAbility();
+    if (this.options.skin !== previousSkin) {
+      this.syncSkinSprite();
+    }
   }
 
   public override setScale(scale: number): void {
@@ -291,7 +353,11 @@ export class HedgehogActor extends Actor {
 
   /** Whether he's currently treating your layout as a bouncy castle. */
   get isRampaging(): boolean {
-    return this.isGiant || !!this.rampageTimer;
+    return (
+      this.isGiant ||
+      !!this.rampageTimer ||
+      !!this.skinDefinition.alwaysRampaging
+    );
   }
 
   /**
@@ -326,6 +392,9 @@ export class HedgehogActor extends Actor {
           this.updateSprite("idle");
         },
       });
+      // Skins without a headband (and hogs holding a flag) skip the flourish,
+      // and then nothing would ever call onComplete to let him move again.
+      this.posing = this.currentSprite === "action";
       this.interface.announceRampage();
     }
   }
@@ -385,6 +454,7 @@ export class HedgehogActor extends Actor {
       this.sprite!.scale.x *= -1;
     } else if (direction !== "left" && this.sprite!.scale.x < 0)
       this.sprite!.scale.x *= -1;
+    this.syncFlag();
   }
 
   getDirection(): "left" | "right" {
@@ -407,6 +477,8 @@ export class HedgehogActor extends Actor {
     if (this.isDead) {
       return;
     }
+
+    this.updateFlag(ticker);
 
     const xForce = this.walkSpeed;
 
@@ -555,6 +627,111 @@ export class HedgehogActor extends Actor {
     this.rigidBody!.frictionAir = body.frictionAir!;
   }
 
+  /** Build (or tear down) the held flag to match the options. */
+  private syncFlag(): void {
+    const flag = this.isDead ? null : (this.options.flag ?? null);
+    if (flag === (this.flagName ?? null)) {
+      this.syncFlagFacing();
+      return;
+    }
+
+    this.flagContainer?.destroy({ children: true });
+    this.flagContainer = undefined;
+    this.flagCloth = undefined;
+    this.flagGlobe = undefined;
+    this.flagFacingLeft = undefined;
+    this.flagName = flag;
+
+    const kind = flag && HedgehogActorFlags[flag]?.kind;
+    if (!flag || !kind) {
+      return;
+    }
+
+    const sprites = this.game.spritesManager;
+    const container = new Container();
+    if (kind === "globe") {
+      const animation = sprites.toAvailableAnimation(`props/${flag}/tile`);
+      if (!animation) {
+        return;
+      }
+      const globe = new AnimatedSprite(
+        sprites.getAnimatedSpriteFrames(animation)
+      );
+      globe.anchor.set(0.5);
+      globe.position.copyFrom(FLAG_GLOBE_CENTER);
+      globe.animationSpeed = 0.2;
+      globe.play();
+      container.addChild(globe);
+      this.flagGlobe = globe;
+    } else {
+      const pole = new Sprite(sprites.getSpriteFrames("props/pole.png"));
+      pole.anchor.set(0.5);
+      container.addChild(pole);
+      const cloth = new FlagCloth(
+        sprites.getSpriteFrames(`flags/${flag}.png` as AvailableSpriteFrames)
+      );
+      cloth.position.copyFrom(FLAG_CLOTH_ORIGIN);
+      container.addChild(cloth);
+      this.flagCloth = cloth;
+    }
+
+    const stage = this.game.app.stage;
+    stage.addChildAt(container, stage.getChildIndex(this.sprite!) + 1);
+    this.flagContainer = container;
+    this.syncFlagFacing();
+    this.updateFlag({ deltaTime: 0, deltaMS: 0 });
+  }
+
+  /**
+   * The flag mirrors along with the hedgehog when it faces left, which would
+   * read a flag (or the continents) backwards. Undo that for the picture only:
+   * the cloth shows its picture in reverse, so it stays hoisted at the pole,
+   * and the globe flips back about its own centre. Except a shaped cloth
+   * (Nepal): its outline is part of the picture, so reversing it would put
+   * the straight hoist edge at the free end and hang it off the pole by its
+   * tips. That one just mirrors, like a real flag seen from behind.
+   */
+  private syncFlagFacing(): void {
+    const left = this.getDirection() === "left";
+    if (!this.flagContainer || left === (this.flagFacingLeft ?? false)) {
+      this.flagFacingLeft = left;
+      return;
+    }
+    this.flagFacingLeft = left;
+    const info: HedgehogActorFlagInfo | undefined = this.flagName
+      ? HedgehogActorFlags[this.flagName]
+      : undefined;
+    if (!info?.shaped) {
+      this.flagCloth?.setMirrored(left);
+    }
+    if (this.flagGlobe) {
+      this.flagGlobe.scale.x = left ? -1 : 1;
+    }
+  }
+
+  /** Pin the flag to the body (following it as it bobs) and wave the cloth. */
+  private updateFlag(ticker: UpdateTicker): void {
+    const container = this.flagContainer;
+    const sprite = this.sprite;
+    if (!container || !sprite || !this.currentAnimation) {
+      return;
+    }
+
+    const [, skin, animation] = this.currentAnimation.split("/");
+    const offset =
+      (BODY_Y_OFFSETS[skin]?.[animation]?.[sprite.currentFrame] ?? 0) *
+      sprite.scale.y;
+    container.x = sprite.x - Math.sin(sprite.rotation) * offset;
+    container.y = sprite.y + Math.cos(sprite.rotation) * offset;
+    container.rotation = sprite.rotation;
+    container.scale.copyFrom(sprite.scale);
+    container.alpha = sprite.alpha;
+    container.visible = sprite.visible;
+
+    this.flagPhase += ticker.deltaTime * FLAG_WAVE_SPEED;
+    this.flagCloth?.wave(this.flagPhase);
+  }
+
   private syncAccessories(): void {
     // TODO: Remove old accessories
     Object.values(this.accessorySprites).forEach((sprite) => {
@@ -564,12 +741,13 @@ export class HedgehogActor extends Actor {
     this.accessorySprites = {};
 
     this.options.accessories?.forEach((accessory) => {
+      const frameName = accessoryFrameName(this.options.skin, accessory);
       const frame = this.game.spritesManager.getSpriteFrames(
-        `accessories/${accessory}.png`
+        frameName as AvailableSpriteFrames
       );
 
       if (!frame) {
-        this.game.log("Frame not found!", `accessories/${accessory}.png`);
+        this.game.log("Frame not found!", frameName);
         return;
       }
 
@@ -601,6 +779,7 @@ export class HedgehogActor extends Actor {
     const accessories = this.options.accessories;
     this.options.accessories = [];
     this.syncAccessories();
+    this.syncFlag();
 
     accessories?.forEach((accessory) => {
       this.game.spawnAccessory(accessory, this.rigidBody!.position);
@@ -637,5 +816,7 @@ export class HedgehogActor extends Actor {
     Object.values(this.accessorySprites).forEach((sprite) => {
       this.game.app.stage.removeChild(sprite);
     });
+    this.flagContainer?.destroy({ children: true });
+    this.flagContainer = undefined;
   }
 }

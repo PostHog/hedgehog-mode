@@ -9,7 +9,6 @@ export type HedgehogImageProps = Partial<HedgehogActorOptions> & {
 // Takes a range of options and renders a static hedgehog
 export function HedgehogImage({
   accessories,
-  accessory_colors,
   color,
   size,
   skin = "default",
@@ -24,12 +23,10 @@ export function HedgehogImage({
           id: JSON.stringify({
             skin,
             accessories,
-            accessory_colors,
             color,
           }),
           skin,
           accessories,
-          accessory_colors,
           color,
         }}
         size={imgSize}

@@ -128,29 +128,74 @@ export const getRandomAccessoryCombo = (): HedgehogActorAccessoryOption[] => {
   ].filter((accessory) => accessory !== undefined);
 };
 
+/**
+ * An entry in `accessories`: a plain id, or an object once there's more to say
+ * about it (so far, a colour). New per-accessory fields go on the object.
+ */
+export type HedgehogActorAccessory =
+  | HedgehogActorAccessoryOption
+  | {
+      id: HedgehogActorAccessoryOption;
+      /** One of the hedgehog's colours; see accessory-colors.ts. */
+      color?: HedgehogActorColorOption | null;
+    };
+
+/** An accessory entry as the library reads it, whichever form it was stored in. */
+export type HedgehogActorWornAccessory = {
+  id: HedgehogActorAccessoryOption;
+  color: HedgehogActorColorOption | null;
+};
+
+/**
+ * `accessories` read as `{ id, color }`, whichever form each entry was stored
+ * in. Entries with an unknown id are dropped and unknown colours ignored:
+ * stored configs can hold junk, or accessories from a newer version.
+ */
+export function wornAccessories(
+  accessories: readonly HedgehogActorAccessory[] | null | undefined
+): HedgehogActorWornAccessory[] {
+  return (accessories ?? []).flatMap((entry) => {
+    const { id, color } =
+      typeof entry === "string" ? { id: entry, color: null } : (entry ?? {});
+    if (!id || !HedgehogActorAccessoryOptions.includes(id)) {
+      return [];
+    }
+    return [
+      {
+        id,
+        color:
+          color && HedgehogActorColorOptions.includes(color) ? color : null,
+      },
+    ];
+  });
+}
+
+/**
+ * The stored form of an accessory: a plain id unless it has something extra
+ * (a colour). Older builds only understand plain ids, so configs that don't
+ * use colours stay exactly as readable to them as they always were.
+ */
+export function toAccessory({
+  id,
+  color,
+}: HedgehogActorWornAccessory): HedgehogActorAccessory {
+  return color ? { id, color } : id;
+}
+
 export type HedgehogActorOptions = {
   id: string;
   player?: boolean;
   skin?: HedgehogActorSkinOption | null;
   flag?: HedgehogActorFlagOption | null;
   color?: HedgehogActorColorOption | null;
-  accessories?: HedgehogActorAccessoryOption[];
-  /**
-   * Per-accessory colour, from the same set as the hedgehog's (see
-   * accessory-colors.ts). Its own field rather than baked into `accessories`
-   * so older builds (and stored configs) keep working untouched: they ignore
-   * it and draw the accessory in its own colours. An entry for an accessory
-   * that isn't worn is ignored, so it's still there when it goes back on.
-   */
-  accessory_colors?: Partial<
-    Record<HedgehogActorAccessoryOption, HedgehogActorColorOption>
-  >;
+  /** Read with `wornAccessories`, write with `toAccessory`. */
+  accessories?: HedgehogActorAccessory[];
   ai_enabled?: boolean;
   interactions_enabled?: boolean;
   controls_enabled?: boolean;
   onClick?: () => void;
   friends?: Pick<
     HedgehogActorOptions,
-    "id" | "accessories" | "accessory_colors" | "color" | "skin" | "flag"
+    "id" | "accessories" | "color" | "skin" | "flag"
   >[];
 };

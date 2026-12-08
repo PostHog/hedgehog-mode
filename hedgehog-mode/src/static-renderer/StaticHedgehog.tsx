@@ -4,14 +4,12 @@ import { HedgehogActorOptions } from "../actors/hedgehog/config";
 import {
   HedgehogActorColorOption,
   HedgehogActorFlags,
+  wornAccessories,
 } from "../actors/hedgehog/config";
 import { accessoryFrameName } from "../sprites/accessory-frame";
 import { FLAG_CLOTH_ORIGIN, FLAG_GLOBE_CENTER } from "../sprites/flag-layout";
 import { FLAG_CLOTH_BANDS } from "../sprites/flag-shear";
-import {
-  ACCESSORY_BASE_MATRIX,
-  accessoryColor,
-} from "../actors/hedgehog/accessory-colors";
+import { ACCESSORY_BASE_MATRIX } from "../actors/hedgehog/accessory-colors";
 
 type SpriteFrame = {
   frame: { x: number; y: number; w: number; h: number };
@@ -191,9 +189,8 @@ export function StaticHedgehog({
 }: StaticHedgehogProps) {
   // useId's output (e.g. «r0») isn't a safe url(#...) fragment.
   const baseFilterId = `hedgehog-accessory-${useId().replace(/[^\w-]/g, "")}`;
-  const hasColoredAccessory = options.accessories?.some(
-    (accessory) => accessoryColor(options, accessory) !== null
-  );
+  const accessories = wornAccessories(options.accessories);
+  const hasColoredAccessory = accessories.some(({ color }) => color);
   const spriteName = `skins/${options.skin ?? "default"}/idle/tile000.png`;
   const baseStyle = getSpriteStyle(spriteName, assetsUrl);
 
@@ -242,10 +239,9 @@ export function StaticHedgehog({
       )}
 
       {/* Accessories: in their own colour if they have one, else the hedgehog's */}
-      {options.accessories?.map((accessory) => {
+      {accessories.map(({ id: accessory, color }) => {
         const accessoryName = accessoryFrameName(options.skin, accessory);
         const accessoryStyle = getSpriteStyle(accessoryName, assetsUrl);
-        const color = accessoryColor(options, accessory);
 
         return (
           <div

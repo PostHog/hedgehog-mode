@@ -17,10 +17,10 @@ import {
   HedgehogActorFlagInfo,
   HedgehogActorFlags,
   HedgehogActorOptions,
+  wornAccessories,
 } from "./hedgehog/config";
 import { HedgehogActorInterface } from "./hedgehog/interface";
 import { applyAccessoryColor, applyStaticColor } from "./hedgehog/colors";
-import { accessoryColor } from "./hedgehog/accessory-colors";
 import type { HedgehogSkinAbility } from "./hedgehog/abilities";
 import { getSkinDefinition, HedgehogSkinDefinition } from "./hedgehog/skins";
 import type { SpiderWebActor } from "../items/SpiderWebActor";
@@ -760,40 +760,41 @@ export class HedgehogActor extends Actor {
     this.accessorySprites = {};
     this.rainbowAccessoryFilters = [];
 
-    this.options.accessories?.forEach((accessory) => {
-      const frameName = accessoryFrameName(this.options.skin, accessory);
-      const frame = this.game.spritesManager.getSpriteFrames(
-        frameName as AvailableSpriteFrames
-      );
+    wornAccessories(this.options.accessories).forEach(
+      ({ id: accessory, color }) => {
+        const frameName = accessoryFrameName(this.options.skin, accessory);
+        const frame = this.game.spritesManager.getSpriteFrames(
+          frameName as AvailableSpriteFrames
+        );
 
-      if (!frame) {
-        this.game.log("Frame not found!", frameName);
-        return;
-      }
-
-      const sprite = new Sprite(frame);
-      this.accessorySprites[accessory] = sprite;
-      // Uncoloured accessories take the hedgehog's colour, as they always have
-      // (and skip the filter pass entirely when there's no colour to take).
-      const color = accessoryColor(this.options, accessory);
-      if (color) {
-        const filter = new ColorMatrixFilter();
-        applyAccessoryColor(filter, color, this.hue);
-        if (color === "rainbow") {
-          this.rainbowAccessoryFilters.push(filter);
+        if (!frame) {
+          this.game.log("Frame not found!", frameName);
+          return;
         }
-        sprite.filters = [filter];
-      } else {
-        sprite.filters = this.options.color ? [this.filter] : [];
-      }
-      sprite.anchor.set(0.5);
-      this.accessoryLayer!.addChild(sprite);
 
-      const anchor = this.skinDefinition.accessoryAnchor;
-      if (anchor) {
-        sprite.anchor.set(anchor.x, anchor.y);
+        const sprite = new Sprite(frame);
+        this.accessorySprites[accessory] = sprite;
+        // Uncoloured accessories take the hedgehog's colour, as they always have
+        // (and skip the filter pass entirely when there's no colour to take).
+        if (color) {
+          const filter = new ColorMatrixFilter();
+          applyAccessoryColor(filter, color, this.hue);
+          if (color === "rainbow") {
+            this.rainbowAccessoryFilters.push(filter);
+          }
+          sprite.filters = [filter];
+        } else {
+          sprite.filters = this.options.color ? [this.filter] : [];
+        }
+        sprite.anchor.set(0.5);
+        this.accessoryLayer!.addChild(sprite);
+
+        const anchor = this.skinDefinition.accessoryAnchor;
+        if (anchor) {
+          sprite.anchor.set(anchor.x, anchor.y);
+        }
       }
-    });
+    );
     this.pinAccessoryLayer();
   }
 
@@ -823,17 +824,13 @@ export class HedgehogActor extends Actor {
     });
     this.clearOverlayAnimation();
 
-    const accessories = this.options.accessories;
+    const accessories = wornAccessories(this.options.accessories);
     this.options.accessories = [];
     this.syncAccessories();
     this.syncFlag();
 
-    accessories?.forEach((accessory) => {
-      this.game.spawnAccessory(
-        accessory,
-        this.rigidBody!.position,
-        accessoryColor(this.options, accessory)
-      );
+    accessories.forEach(({ id, color }) => {
+      this.game.spawnAccessory(id, this.rigidBody!.position, color);
     });
 
     this.setVelocity({

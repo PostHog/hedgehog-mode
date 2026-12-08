@@ -5,17 +5,21 @@ import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   getRandomAccessoryCombo,
   HedgehogActorAccessories,
+  HedgehogActorAccessory,
   HedgehogActorAccessoryInfo,
   HedgehogActorAccessoryOption,
   HedgehogActorAccessoryOptions,
   HedgehogActorColorOption,
   HedgehogActorColorOptions,
   HedgehogActorOptions,
+  HedgehogActorWornAccessory,
   HedgehogActorFlagOption,
   HedgehogActorFlagOptions,
   HedgehogActorFlags,
   HedgehogActorSkinOptions,
   searchFlags,
+  toAccessory,
+  wornAccessories,
 } from "../../actors/hedgehog/config";
 
 import type { HedgeHogMode } from "../../hedgehog-mode";
@@ -89,7 +93,7 @@ export function HedgehogCustomization({
   const updateCustomization = (
     customization: Pick<
       HedgehogActorOptions,
-      "accessories" | "accessory_colors" | "color" | "skin" | "flag"
+      "accessories" | "color" | "skin" | "flag"
     >
   ) => {
     if (selectedFriendId) {
@@ -193,10 +197,7 @@ export function HedgehogCustomization({
         <HedgehogAccessories
           assetsUrl={resolvedAssetsUrl}
           accessories={selectedConfig?.accessories ?? []}
-          colors={selectedConfig?.accessory_colors ?? {}}
-          setAccessories={(accessories, accessory_colors) =>
-            updateCustomization({ accessories, accessory_colors })
-          }
+          setAccessories={(accessories) => updateCustomization({ accessories })}
         />
         <HedgehogSkins
           assetsUrl={resolvedAssetsUrl}
@@ -323,8 +324,6 @@ function HedgehogFriends({
   );
 }
 
-type AccessoryColors = NonNullable<HedgehogActorOptions["accessory_colors"]>;
-
 /**
  * Accessories go in slots: one headwear, one eyewear, one other. Each slot is
  * a horizontally scrolling row, and whatever is worn in it gets a colour
@@ -334,81 +333,75 @@ type AccessoryColors = NonNullable<HedgehogActorOptions["accessory_colors"]>;
 function HedgehogAccessories({
   assetsUrl,
   accessories,
-  colors,
   setAccessories,
 }: {
   assetsUrl: string;
-  accessories: HedgehogActorAccessoryOption[];
-  colors: AccessoryColors;
-  setAccessories: (
-    accessories: HedgehogActorAccessoryOption[],
-    colors: AccessoryColors
-  ) => void;
+  accessories: HedgehogActorAccessory[];
+  setAccessories: (accessories: HedgehogActorAccessory[]) => void;
 }) {
-  accessories =
-    accessories?.filter((acc) => !!HedgehogActorAccessories[acc]) ?? [];
+  const worn = wornAccessories(accessories);
+  const save = (next: HedgehogActorWornAccessory[]) =>
+    setAccessories(next.map(toAccessory));
 
   const wear = (
     slot: HedgehogActorAccessoryInfo["group"],
-    accessory: HedgehogActorAccessoryOption | null
+    id: HedgehogActorAccessoryOption | null
   ): void => {
-    setAccessories(
-      accessories
-        .filter((acc) => HedgehogActorAccessories[acc].group !== slot)
-        .concat(accessory ?? []),
-      colors
+    save(
+      worn
+        .filter((acc) => HedgehogActorAccessories[acc.id].group !== slot)
+        .concat(id ? { id, color: null } : [])
     );
   };
 
   const setColor = (
-    accessory: HedgehogActorAccessoryOption,
+    id: HedgehogActorAccessoryOption,
     color: HedgehogActorColorOption | null
   ): void => {
-    const { [accessory]: _previous, ...rest } = colors;
-    setAccessories(accessories, color ? { ...rest, [accessory]: color } : rest);
+    save(worn.map((acc) => (acc.id === id ? { ...acc, color } : acc)));
   };
 
   return (
     <div className="CustomizationSection">
       <h4 className="CustomizationSectionTitle">accessories</h4>
       {ACCESSORY_SLOTS.map((slot) => {
-        const worn = accessories.find(
-          (acc) => HedgehogActorAccessories[acc].group === slot
+        const inSlot = worn.find(
+          (acc) => HedgehogActorAccessories[acc.id].group === slot
         );
         return (
           <div className="AccessorySlot" key={slot}>
             <span className="AccessorySlotTitle">{slot}</span>
             <ScrollRow>
               <Button
-                active={!worn}
+                active={!inSlot}
                 onClick={() => wear(slot, null)}
                 title="nothing"
               >
                 <HedgehogProfileImage size={64} assetsUrl={assetsUrl} />
               </Button>
               {HedgehogActorAccessoryOptions.filter(
-                (acc) => HedgehogActorAccessories[acc].group === slot
-              ).map((acc) => (
+                (id) => HedgehogActorAccessories[id].group === slot
+              ).map((id) => (
                 <Button
-                  key={acc}
-                  active={worn === acc}
-                  onClick={() => wear(slot, worn === acc ? null : acc)}
-                  title={acc.split("-").join(" ")}
+                  key={id}
+                  active={inSlot?.id === id}
+                  onClick={() => wear(slot, inSlot?.id === id ? null : id)}
+                  title={id.split("-").join(" ")}
                 >
                   <HedgehogProfileImage
                     size={64}
-                    accessories={[acc]}
-                    accessory_colors={colors}
+                    // The worn one previews in its colour.
+                    accessories={[inSlot?.id === id ? toAccessory(inSlot) : id]}
                     assetsUrl={assetsUrl}
                   />
                 </Button>
               ))}
             </ScrollRow>
-            {worn && (
+            {inSlot && (
               <AccessoryColorPicker
-                label={worn.split("-").join(" ")}
-                color={colors[worn] ?? null}
-                setColor={(color) => setColor(worn, color)}
+                label={inSlot.id.split("-").join(" ")}
+                color={inSlot.color}
+                setColor={(color) => setColor(inSlot.id, color)}
               />
             )}
           </div>

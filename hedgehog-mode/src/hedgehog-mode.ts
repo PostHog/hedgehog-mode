@@ -42,10 +42,14 @@ export type {
   HedgehogActorFlagOption,
   HedgehogActorFlagInfo,
   HedgehogActorAccessoryInfo,
+  HedgehogActorAccessory,
+  HedgehogActorWornAccessory,
 } from "./actors/hedgehog/config";
 export {
   HedgehogActorColorOptions,
   getRandomAccessoryCombo,
+  wornAccessories,
+  toAccessory,
   HedgehogActorAccessoryOptions,
   HedgehogActorSkinOptions,
   HedgehogActorFlagOptions,

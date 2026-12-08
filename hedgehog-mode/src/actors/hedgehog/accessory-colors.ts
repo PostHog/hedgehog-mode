@@ -9,13 +9,6 @@
  * So an accessory is first flattened to the hedgehog's own brown and then
  * given the hedgehog's filter: a red beret is exactly as red as a red hedgehog.
  */
-import {
-  HedgehogActorAccessoryOption,
-  HedgehogActorColorOption,
-  HedgehogActorColorOptions,
-  HedgehogActorOptions,
-} from "./config";
-
 // The hedgehog's quill brown (skins/default/idle).
 const BASE = [0x96, 0x5d, 0x40].map((c) => c / 255);
 // Greyscale is weighted luminance, which leaves most accessories fairly dark;
@@ -37,12 +30,3 @@ export const ACCESSORY_BASE_MATRIX: number[] = [
   ]),
   ...[0, 0, 0, 1, 0],
 ];
-
-/** The colour an accessory is worn in, or null (its own colours). Ignores junk from storage. */
-export function accessoryColor(
-  options: Pick<HedgehogActorOptions, "accessory_colors">,
-  accessory: HedgehogActorAccessoryOption
-): HedgehogActorColorOption | null {
-  const color = options.accessory_colors?.[accessory];
-  return color && HedgehogActorColorOptions.includes(color) ? color : null;
-}

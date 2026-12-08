@@ -28,6 +28,7 @@ jobs:
           pnpm lint
           pnpm format:check
           pnpm build
+          pnpm --dir hedgehog-mode check:package
           pnpm test
           pnpm flags:check
 

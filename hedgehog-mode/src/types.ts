@@ -7,12 +7,12 @@ import {
   HedgehogActorAccessoryOption,
   HedgehogActorColorOption,
   HedgehogActorOptions,
-} from "./actors/hedgehog/config";
+} from "./config";
 import type { GameStateManager } from "./state";
 import { HedgehogGhostActor } from "./actors/Ghost";
 import { Accessory } from "./items/Accessory";
 
-export type { HedgehogActor, HedgehogActorOptions };
+export type { HedgehogActor };
 
 export type UpdateTicker = {
   deltaMS: number;

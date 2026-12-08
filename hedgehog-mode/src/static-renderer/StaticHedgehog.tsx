@@ -1,11 +1,11 @@
 import { CSSProperties, useId } from "react";
 import spritesData from "../../assets/sprites.json";
-import { HedgehogActorOptions } from "../actors/hedgehog/config";
+import { HedgehogActorOptions } from "../config";
 import {
   HedgehogActorColorOption,
   HedgehogActorFlags,
   wornAccessories,
-} from "../actors/hedgehog/config";
+} from "../config";
 import { accessoryFrameName } from "../sprites/accessory-frame";
 import { FLAG_CLOTH_ORIGIN, FLAG_GLOBE_CENTER } from "../sprites/flag-layout";
 import { FLAG_CLOTH_BANDS } from "../sprites/flag-shear";

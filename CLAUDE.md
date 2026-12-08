@@ -136,9 +136,44 @@ Everything on screen is a `GameElement` (see `src/types.ts`) held in
   single `rigidBody`/`sprite`).
 - `src/sprites/sprites.ts` — loads the packed spritesheet; animations are keyed
   like `skins/<skin>/<action>/tile`.
-- `src/actors/hedgehog/flags.ts` — the `HedgehogActorFlags` registry (name, ISO
-  code, search aliases): every UN member and observer, Taiwan, Kosovo, the UK
-  home nations, the EU and UN, territories with their own flag, and the globe.
+- `src/config/` — the hedgehog's options as plain data, published on its own
+  as `@posthog/hedgehog-mode/config`: skins, colours, the accessory registry,
+  `HedgehogActorOptions`, and `flags.ts` (the `HedgehogActorFlags` registry:
+  name, ISO code and search aliases for every UN member and observer, Taiwan,
+  Kosovo, the UK home nations, the EU and UN, territories with their own flag,
+  and the globe).
+
+### The config boundary (read before touching `src/config/`)
+
+`src/config/` imports **nothing from outside `src/config/`**, not even a type.
+Hosts import it without the engine (settings screens, stories), and PostHog
+generates its JSON schema from `HedgehogActorOptions`. One field typed with
+`HedgehogActor` drags pixi into that type graph, and pixi's mixin types crash
+`ts-json-schema-generator`. That's what 0.1.0 shipped (the catherine wheel's
+`createAbility`).
+
+So behaviour keyed by config lives on the engine side: `HEDGEHOG_SKINS`
+(`skins.ts`) for skins, `ACCESSORY_ABILITIES` (`accessory-abilities.ts`) for
+accessories. Need a helper inside config? Write it there, don't import
+`misc/utils`. It's enforced three ways:
+
+- oxlint `no-restricted-imports` on `src/config/**` (editor feedback),
+- `test/config-boundary.test.ts`: TypeScript resolves everything
+  `src/config/index.ts` reaches, types included, and fails on anything outside
+  the folder,
+- `pnpm --dir hedgehog-mode check:package` (CI, after build): publint,
+  arethetypeswrong across node10/node16/bundler resolution, and a check that
+  the built `dist/config.js` and `dist/config.d.ts` import nothing.
+
+### Package shape
+
+`exports` has `.` (everything), `./config` (data only), `./assets/*` and
+`./package.json`. Conditions are `types` + `default`, not `import`: posthog's
+Jest resolves with `require` while transforming the ESM. Types are rolled up
+into one `.d.ts` per entry (`rollupTypes`), so there are no relative imports to
+break node16 resolvers. A new public subpath needs a vite `lib.entry`, an
+`exports` key and a `typesVersions` key (for node10 resolvers like
+posthog.com's).
 
 ### Adding sprites (and flags)
 
@@ -184,7 +219,7 @@ pnpm flags                                   # regenerate every cloth + repack t
 pnpm flags:check                             # CI: fails if a cloth or the atlas is stale
 ```
 
-Then add it to `flags.ts`; a test fails if a cloth and the registry disagree.
+Then add it to `src/config/flags.ts`; a test fails if a cloth and the registry disagree.
 Never hand-edit a cloth PNG: `pnpm flags` overwrites it, and `flags:check`
 (run in CI) fails on any cloth that doesn't match its spec.
 

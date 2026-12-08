@@ -1,11 +1,10 @@
 "use client";
+import { HedgehogModeRenderer, HedgeHogMode } from "@posthog/hedgehog-mode";
 import {
   HedgehogActorColorOptions,
   HedgehogActorSkinOptions,
   getRandomAccessoryCombo,
-  HedgehogModeRenderer,
-  HedgeHogMode,
-} from "@posthog/hedgehog-mode";
+} from "@posthog/hedgehog-mode/config";
 import { Logo } from "../components/logo";
 import { sample, uniqueId } from "lodash";
 import { Button } from "../components/Button";

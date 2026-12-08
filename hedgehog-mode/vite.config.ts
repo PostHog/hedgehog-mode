@@ -8,9 +8,14 @@ export default defineConfig(({ mode }) => {
     cacheDir: `node_modules/.vite`,
     build: {
       lib: {
-        entry: resolve(__dirname, "src/index.ts"),
+        // One entry per subpath in package.json's `exports`. `config` is the
+        // engine-free one: rollup keeps it in its own chunk, which the main
+        // entry imports, so it never reaches pixi or React.
+        entry: {
+          index: resolve(__dirname, "src/index.ts"),
+          config: resolve(__dirname, "src/config/index.ts"),
+        },
         formats: ["es"],
-        fileName: "index",
       },
       sourcemap: true,
       rollupOptions: {
@@ -49,9 +54,23 @@ export default defineConfig(({ mode }) => {
       include: ["test/*.test.ts"],
     },
     plugins: [
-      // generate typescript types
+      // generate typescript types, one self-contained .d.ts per entry: no
+      // relative imports for node16 resolvers to choke on, and config.d.ts
+      // imports nothing at all (type walkers like ts-json-schema-generator
+      // never see pixi).
       dts({
         insertTypesEntry: true,
+        rollupTypes: true,
+        // sprites.ts imports the atlas relative to src/sprites/; the rolled-up
+        // dist/index.d.ts sits next to the package's assets/ instead.
+        // ponytail: string swap; attw (check:package) fails if it stops matching.
+        beforeWriteFile: (filePath, content) => ({
+          filePath,
+          content: content.replace(
+            "'../../assets/sprites.json'",
+            "'../assets/sprites.json'"
+          ),
+        }),
       }),
     ],
     define: {

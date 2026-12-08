@@ -46,6 +46,15 @@ export class HedgehogActorAI {
         });
       },
     },
+    firework: {
+      frequency: 1,
+      act: () => {
+        // Worn abilities only. Skin abilities stay on the `f` key, or every
+        // wandering pig would oink and every hogzilla torch the page. No-op
+        // unless the hog is wearing something that grants one.
+        this.actor.accessoryAbilities.fire();
+      },
+    },
     walk: {
       frequency: 10,
       act: () => {

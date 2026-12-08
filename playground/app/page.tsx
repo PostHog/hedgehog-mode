@@ -1,6 +1,7 @@
 "use client";
 import {
   HedgehogActorColorOptions,
+  HedgehogActorSkinOptions,
   getRandomAccessoryCombo,
   HedgehogModeRenderer,
   HedgeHogMode,
@@ -29,6 +30,19 @@ export default function Home() {
     }
   };
 
+  // One hog per skin, all on the keyboard, so `f` fires every skin's ability at
+  // once (spiderhog slings on click instead).
+  const spawnEachSkin = () => {
+    if (!game || game.isDestroyed) return;
+    HedgehogActorSkinOptions.forEach((skin) =>
+      game.spawnHedgehog({
+        id: uniqueId(`${skin}-`),
+        skin,
+        controls_enabled: true,
+      })
+    );
+  };
+
   return (
     <div>
       <main className="fixed inset-0 flex flex-col overflow-hidden">
@@ -49,6 +63,7 @@ export default function Home() {
           <Button onClick={() => spawnHedgehog(100)}>
             Spawn 100 hedgehogs
           </Button>
+          <Button onClick={spawnEachSkin}>Spawn one of each skin</Button>
 
           <Button
             onClick={() => {

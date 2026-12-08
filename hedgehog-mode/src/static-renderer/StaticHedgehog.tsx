@@ -50,7 +50,10 @@ interface StaticHedgehogProps {
   style?: CSSProperties;
 }
 
-function getSpriteStyle(spriteName: string, assetsUrl: string): CSSProperties {
+export function getSpriteStyle(
+  spriteName: string,
+  assetsUrl: string
+): CSSProperties {
   const frame = sprites.frames[spriteName];
   if (!frame) {
     return {};

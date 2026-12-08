@@ -34,6 +34,7 @@ import { sample } from "../../misc/utils";
 import { v4 as uuid } from "uuid";
 
 const ACCESSORY_SLOTS = ["headwear", "eyewear", "other"] as const;
+type Slot = (typeof ACCESSORY_SLOTS)[number];
 
 type HedgehogOptionsProps = {
   config: HedgehogActorOptions;
@@ -343,14 +344,29 @@ function HedgehogAccessories({
   const save = (next: HedgehogActorWornAccessory[]) =>
     setAccessories(next.map(toAccessory));
 
-  const wear = (
-    slot: HedgehogActorAccessoryInfo["group"],
-    id: HedgehogActorAccessoryOption | null
-  ): void => {
+  // A slot's colour carries over to whatever goes in it next, even via
+  // "nothing": swapping a red beret for a cap gives a red cap.
+  const lastSlotColor = useRef<
+    Partial<Record<Slot, HedgehogActorColorOption | null>>
+  >({});
+  const slotColor = (slot: Slot): HedgehogActorColorOption | null =>
+    worn.find((acc) => HedgehogActorAccessories[acc.id].group === slot)
+      ?.color ??
+    lastSlotColor.current[slot] ??
+    null;
+
+  const wear = (slot: Slot, id: HedgehogActorAccessoryOption | null): void => {
+    const current = worn.find(
+      (acc) => HedgehogActorAccessories[acc.id].group === slot
+    );
+    if (current) {
+      lastSlotColor.current[slot] = current.color;
+    }
+    const color = lastSlotColor.current[slot] ?? null;
     save(
       worn
         .filter((acc) => HedgehogActorAccessories[acc.id].group !== slot)
-        .concat(id ? { id, color: null } : [])
+        .concat(id ? { id, color } : [])
     );
   };
 
@@ -390,8 +406,8 @@ function HedgehogAccessories({
                 >
                   <HedgehogProfileImage
                     size={64}
-                    // The worn one previews in its colour.
-                    accessories={[inSlot?.id === id ? toAccessory(inSlot) : id]}
+                    // Every option previews in the colour it would get.
+                    accessories={[toAccessory({ id, color: slotColor(slot) })]}
                     assetsUrl={assetsUrl}
                   />
                 </Button>

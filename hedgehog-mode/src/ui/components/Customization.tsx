@@ -6,7 +6,6 @@ import {
   getRandomAccessoryCombo,
   HedgehogActorAccessories,
   HedgehogActorAccessory,
-  HedgehogActorAccessoryInfo,
   HedgehogActorAccessoryOption,
   HedgehogActorAccessoryOptions,
   HedgehogActorColorOption,

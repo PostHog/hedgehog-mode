@@ -378,7 +378,7 @@ function HedgehogAccessories({
         return (
           <div className="AccessorySlot" key={slot}>
             <span className="AccessorySlotTitle">{slot}</span>
-            <AccessorySlotScroller>
+            <ScrollRow>
               <Button
                 active={!worn}
                 onClick={() => wear(slot, null)}
@@ -403,7 +403,7 @@ function HedgehogAccessories({
                   />
                 </Button>
               ))}
-            </AccessorySlotScroller>
+            </ScrollRow>
             {worn && (
               <AccessoryColorPicker
                 label={worn.split("-").join(" ")}
@@ -419,7 +419,7 @@ function HedgehogAccessories({
 }
 
 /** A row that scrolls sideways, starting scrolled to whatever is selected. */
-function AccessorySlotScroller({ children }: { children: React.ReactNode }) {
+function ScrollRow({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -432,7 +432,7 @@ function AccessorySlotScroller({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="AccessorySlotScroller" ref={ref}>
+    <div className="ScrollRow" ref={ref}>
       {children}
     </div>
   );
@@ -728,11 +728,11 @@ function HedgehogColor({
   return (
     <div className="CustomizationSection">
       <h4 className="CustomizationSectionTitle">colors</h4>
-      <div className="CustomizationGrid">
+      <ScrollRow>
         {["none", ...HedgehogActorColorOptions].map((option) => (
           <Button
             key={option}
-            active={color === (option === "none" ? null : option)}
+            active={(color ?? null) === (option === "none" ? null : option)}
             onClick={() =>
               setColor(
                 option === "none"
@@ -749,7 +749,7 @@ function HedgehogColor({
             />
           </Button>
         ))}
-      </div>
+      </ScrollRow>
     </div>
   );
 }

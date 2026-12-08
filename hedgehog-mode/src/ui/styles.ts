@@ -368,7 +368,7 @@ export const styles = `
     opacity: 0.7;
   }
 
-  .AccessorySlotScroller {
+  .ScrollRow {
     /* The offsetParent for its tiles, so it can scroll to the selected one. */
     position: relative;
     display: flex;
@@ -382,14 +382,14 @@ export const styles = `
     mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
   }
 
-  .AccessorySlotScroller > * {
+  .ScrollRow > * {
     flex-shrink: 0;
     scroll-snap-align: start;
   }
 
   /* Room to scroll the last tile out from under the fade. (Not padding-right:
      some browsers drop end padding in a scrolling flex row.) */
-  .AccessorySlotScroller::after {
+  .ScrollRow::after {
     content: "";
     flex: 0 0 1.5rem;
   }

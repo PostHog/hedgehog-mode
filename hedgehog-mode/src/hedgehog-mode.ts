@@ -137,17 +137,25 @@ export class HedgeHogMode implements HedgehogModeInterface {
         dCount++;
         if (dCount === 5) {
           dCount = 0;
-          this.isDebugging = !this.isDebugging;
-          if (this.debugRender?.canvas) {
-            this.debugRender.canvas.style.opacity = this.isDebugging
-              ? "0.5"
-              : "0";
-          }
+          this.setDebugging(!this.isDebugging);
         }
       } else {
         dCount = 0;
       }
     });
+  }
+
+  private setDebugging(enabled: boolean): void {
+    this.isDebugging = enabled;
+    if (!this.debugRender || this.destroyed) {
+      return;
+    }
+    this.debugRender.canvas.style.opacity = enabled ? "0.5" : "0";
+    if (enabled) {
+      Render.run(this.debugRender);
+    } else {
+      Render.stop(this.debugRender);
+    }
   }
 
   setUI(ui: GameUI): void {
@@ -323,12 +331,10 @@ export class HedgeHogMode implements HedgehogModeInterface {
     debugCanvas.style.top = "0";
     debugCanvas.style.left = "0";
     debugCanvas.style.pointerEvents = "none";
-    debugCanvas.style.opacity = this.isDebugging ? "0.5" : "0";
 
     // Start the Matter.js runner
     Runner.run(this.runner, this.engine);
-    // Start the debug renderer
-    Render.run(this.debugRender);
+    this.setDebugging(this.isDebugging);
 
     document.addEventListener("mousemove", (event) => {
       this.mousePosition = { x: event.clientX, y: event.clientY };

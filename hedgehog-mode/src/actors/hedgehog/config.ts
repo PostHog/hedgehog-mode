@@ -1,8 +1,4 @@
 import { sample } from "../../misc/utils";
-import type { HedgehogModeInterface } from "../../types";
-import type { HedgehogActor } from "../Hedgehog";
-import type { HedgehogAbility } from "./abilities";
-import { CatherineWheelAbility } from "./abilities";
 import type { HedgehogActorFlagOption } from "./flags";
 
 export const HedgehogActorSkinOptions = [
@@ -47,14 +43,6 @@ export type HedgehogActorAccessoryInfo = {
    * empty — so anything that spins has to name where its art actually is.
    */
   spinAnchor?: { x: number; y: number };
-  /** Builds the ability this accessory grants its wearer, if any. */
-  createAbility?: (
-    actor: HedgehogActor,
-    game: HedgehogModeInterface,
-    // Not the key union: that's derived from this registry, so naming it here
-    // makes the type circular.
-    accessory: string
-  ) => HedgehogAbility;
 };
 
 export const HedgehogActorAccessories = {
@@ -68,8 +56,6 @@ export const HedgehogActorAccessories = {
     group: "other",
     // The wheel is a 24px disc centred on (30, 44) of the 80px frame.
     spinAnchor: { x: 30 / 80, y: 44 / 80 },
-    createAbility: (actor, game, accessory) =>
-      new CatherineWheelAbility(actor, game, accessory),
   },
   chef: {
     group: "headwear",

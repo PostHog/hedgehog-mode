@@ -12,27 +12,18 @@ const { created } = vi.hoisted(() => ({
   }>,
 }));
 
-// Partial: the real `wornAccessories` reads plain ids and `{ id, color }` alike.
-vi.mock("../src/actors/hedgehog/config", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  getAccessoryInfo: (accessory: string) =>
-    accessory === "catherine-wheel"
-      ? {
-          createAbility: (
-            _actor: unknown,
-            _game: unknown,
-            builtFor: string
-          ) => {
-            const ability = {
-              fire: vi.fn<() => void>(),
-              destroy: vi.fn<() => void>(),
-              builtFor,
-            };
-            created.push(ability);
-            return ability;
-          },
-        }
-      : {},
+vi.mock("../src/actors/hedgehog/abilities", () => ({
+  CatherineWheelAbility: class {
+    fire = vi.fn<() => void>();
+    destroy = vi.fn<() => void>();
+    constructor(
+      _actor: unknown,
+      _game: unknown,
+      public builtFor: string
+    ) {
+      created.push(this);
+    }
+  },
 }));
 
 import { HedgehogAccessoryAbilities } from "../src/actors/hedgehog/accessory-abilities";

@@ -5,6 +5,7 @@ import type { SpritesManager } from "./sprites/sprites";
 import type { HedgehogActor } from "./actors/Hedgehog";
 import {
   HedgehogActorAccessoryOption,
+  HedgehogActorColorOption,
   HedgehogActorOptions,
 } from "./actors/hedgehog/config";
 import type { GameStateManager } from "./state";
@@ -75,7 +76,8 @@ export type HedgehogModeInterface = {
   spawnHedgehogGhost: (position: Matter.Vector) => HedgehogGhostActor;
   spawnAccessory: (
     accessory: HedgehogActorAccessoryOption,
-    position: Matter.Vector
+    position: Matter.Vector,
+    color?: HedgehogActorColorOption | null
   ) => Accessory;
   getAllHedgehogs: () => HedgehogActor[];
   getPlayableHedgehog: () => HedgehogActor | undefined;

@@ -135,12 +135,22 @@ export type HedgehogActorOptions = {
   flag?: HedgehogActorFlagOption | null;
   color?: HedgehogActorColorOption | null;
   accessories?: HedgehogActorAccessoryOption[];
+  /**
+   * Per-accessory colour, from the same set as the hedgehog's (see
+   * accessory-colors.ts). Its own field rather than baked into `accessories`
+   * so older builds (and stored configs) keep working untouched: they ignore
+   * it and draw the accessory in its own colours. An entry for an accessory
+   * that isn't worn is ignored, so it's still there when it goes back on.
+   */
+  accessory_colors?: Partial<
+    Record<HedgehogActorAccessoryOption, HedgehogActorColorOption>
+  >;
   ai_enabled?: boolean;
   interactions_enabled?: boolean;
   controls_enabled?: boolean;
   onClick?: () => void;
   friends?: Pick<
     HedgehogActorOptions,
-    "id" | "accessories" | "color" | "skin" | "flag"
+    "id" | "accessories" | "accessory_colors" | "color" | "skin" | "flag"
   >[];
 };

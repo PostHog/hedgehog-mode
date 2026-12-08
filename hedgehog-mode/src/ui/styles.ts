@@ -357,6 +357,86 @@ export const styles = `
     visibility: visible;
   }
 
+  .AccessorySlot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+  }
+
+  .AccessorySlotTitle {
+    font-size: var(--font-size-sm);
+    opacity: 0.7;
+  }
+
+  .AccessorySlotScroller {
+    /* The offsetParent for its tiles, so it can scroll to the selected one. */
+    position: relative;
+    display: flex;
+    gap: var(--spacing-sm);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    padding: 2px 0 var(--spacing-xs);
+    /* Fade the far edge so a cut-off tile reads as "more this way". */
+    mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+  }
+
+  .AccessorySlotScroller > * {
+    flex-shrink: 0;
+    scroll-snap-align: start;
+  }
+
+  /* Room to scroll the last tile out from under the fade. (Not padding-right:
+     some browsers drop end padding in a scrolling flex row.) */
+  .AccessorySlotScroller::after {
+    content: "";
+    flex: 0 0 1.5rem;
+  }
+
+  .AccessoryColorPicker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
+  .AccessoryColorSwatch {
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 1px solid var(--color-border-light);
+    border-radius: 50%;
+    cursor: pointer;
+    /* The hedgehog's quill brown; each swatch runs it through its colour's
+       filter (set inline), so it shows the colour the accessory comes out. */
+    background: #965d40;
+    transition: transform 0.2s var(--transition-timing);
+  }
+
+  .AccessoryColorSwatch:hover {
+    transform: scale(1.15);
+  }
+
+  .AccessoryColorSwatch--active {
+    outline: 2px solid var(--color-border);
+    outline-offset: 1px;
+  }
+
+  .AccessoryColorSwatch--none {
+    background: linear-gradient(
+        to top right,
+        transparent calc(50% - 1px),
+        var(--color-danger) 50%,
+        transparent calc(50% + 1px)
+      ),
+      var(--color-background);
+  }
+
+  .AccessoryColorSwatch--rainbow {
+    background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+  }
+
   .FlagThumbnail {
     position: relative;
     flex-shrink: 0;

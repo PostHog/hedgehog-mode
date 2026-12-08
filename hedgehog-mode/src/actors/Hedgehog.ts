@@ -19,7 +19,8 @@ import {
   HedgehogActorOptions,
 } from "./hedgehog/config";
 import { HedgehogActorInterface } from "./hedgehog/interface";
-import { applyStaticColor } from "./hedgehog/colors";
+import { applyAccessoryColor, applyStaticColor } from "./hedgehog/colors";
+import { accessoryColor } from "./hedgehog/accessory-colors";
 import type { HedgehogSkinAbility } from "./hedgehog/abilities";
 import { getSkinDefinition, HedgehogSkinDefinition } from "./hedgehog/skins";
 import type { SpiderWebActor } from "../items/SpiderWebActor";
@@ -65,6 +66,12 @@ export class HedgehogActor extends Actor {
   // The skin `ability` was built for, so we only rebuild on real skin changes.
   private abilitySkin?: HedgehogActorOptions["skin"];
   accessorySprites: { [key: string]: Sprite } = {};
+  // Holds the worn accessories. A sibling of `sprite` (pinned to it each frame)
+  // rather than its child, because a child can't escape the body's colour
+  // filter and a coloured accessory has to: a red beret on a blue hedgehog.
+  private accessoryLayer?: Container;
+  // Filters of rainbow accessories, re-hued each frame like the body.
+  private rainbowAccessoryFilters: ColorMatrixFilter[] = [];
   overlayAnimation?: AnimatedSprite;
   // The held flag/globe (see HedgehogActorFlags). A sibling of `sprite` on the
   // stage rather than a child, so colour filters don't recolour the flag.
@@ -479,6 +486,7 @@ export class HedgehogActor extends Actor {
     }
 
     this.updateFlag(ticker);
+    this.pinAccessoryLayer();
 
     const xForce = this.walkSpeed;
 
@@ -554,13 +562,16 @@ export class HedgehogActor extends Actor {
   }
 
   private updateColor(ticker: UpdateTicker) {
+    this.hue += 360 * (ticker.deltaMS / 1000);
+    this.hue = this.hue > 360 ? 0 : this.hue;
     if (this.options.color === "rainbow") {
-      this.hue += 360 * (ticker.deltaMS / 1000);
-      this.hue = this.hue > 360 ? 0 : this.hue;
       this.filter.hue(this.hue, false);
     } else {
       applyStaticColor(this.filter, this.options.color);
     }
+    this.rainbowAccessoryFilters.forEach((filter) =>
+      applyAccessoryColor(filter, "rainbow", this.hue)
+    );
   }
 
   private maybeSetElementOnFire(element: GameElement, pair?: Pair): void {
@@ -733,12 +744,21 @@ export class HedgehogActor extends Actor {
   }
 
   private syncAccessories(): void {
-    // TODO: Remove old accessories
-    Object.values(this.accessorySprites).forEach((sprite) => {
-      this.sprite!.removeChild(sprite);
+    if (!this.accessoryLayer) {
+      // Straight above the body. The flag is also inserted there later, so it
+      // ends up between the two: under the accessories, as in StaticHedgehog.
+      this.accessoryLayer = new Container();
+      const stage = this.game.app.stage;
+      stage.addChildAt(
+        this.accessoryLayer,
+        stage.getChildIndex(this.sprite!) + 1
+      );
+    }
+    this.accessoryLayer.removeChildren().forEach((sprite) => {
+      sprite.destroy();
     });
-
     this.accessorySprites = {};
+    this.rainbowAccessoryFilters = [];
 
     this.options.accessories?.forEach((accessory) => {
       const frameName = accessoryFrameName(this.options.skin, accessory);
@@ -753,15 +773,42 @@ export class HedgehogActor extends Actor {
 
       const sprite = new Sprite(frame);
       this.accessorySprites[accessory] = sprite;
-      sprite.eventMode = "static";
+      // Uncoloured accessories take the hedgehog's colour, as they always have
+      // (and skip the filter pass entirely when there's no colour to take).
+      const color = accessoryColor(this.options, accessory);
+      if (color) {
+        const filter = new ColorMatrixFilter();
+        applyAccessoryColor(filter, color, this.hue);
+        if (color === "rainbow") {
+          this.rainbowAccessoryFilters.push(filter);
+        }
+        sprite.filters = [filter];
+      } else {
+        sprite.filters = this.options.color ? [this.filter] : [];
+      }
       sprite.anchor.set(0.5);
-      this.sprite!.addChild(sprite);
+      this.accessoryLayer!.addChild(sprite);
 
       const anchor = this.skinDefinition.accessoryAnchor;
       if (anchor) {
         sprite.anchor.set(anchor.x, anchor.y);
       }
     });
+    this.pinAccessoryLayer();
+  }
+
+  /** Move the accessories with the body, as if they were its children. */
+  private pinAccessoryLayer(): void {
+    const layer = this.accessoryLayer;
+    const sprite = this.sprite;
+    if (!layer || !sprite) {
+      return;
+    }
+    layer.position.copyFrom(sprite.position);
+    layer.rotation = sprite.rotation;
+    layer.scale.copyFrom(sprite.scale);
+    layer.alpha = sprite.alpha;
+    layer.visible = sprite.visible;
   }
 
   destroy(): void {
@@ -782,7 +829,11 @@ export class HedgehogActor extends Actor {
     this.syncFlag();
 
     accessories?.forEach((accessory) => {
-      this.game.spawnAccessory(accessory, this.rigidBody!.position);
+      this.game.spawnAccessory(
+        accessory,
+        this.rigidBody!.position,
+        accessoryColor(this.options, accessory)
+      );
     });
 
     this.setVelocity({
@@ -813,9 +864,8 @@ export class HedgehogActor extends Actor {
     this.ability?.destroy();
     this.controls.destroy();
     this.ai.enable(false);
-    Object.values(this.accessorySprites).forEach((sprite) => {
-      this.game.app.stage.removeChild(sprite);
-    });
+    this.accessoryLayer?.destroy({ children: true });
+    this.accessoryLayer = undefined;
     this.flagContainer?.destroy({ children: true });
     this.flagContainer = undefined;
   }

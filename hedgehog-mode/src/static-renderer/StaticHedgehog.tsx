@@ -1,4 +1,4 @@
-import { CSSProperties } from "react";
+import { CSSProperties, useId } from "react";
 import spritesData from "../../assets/sprites.json";
 import { HedgehogActorOptions } from "../actors/hedgehog/config";
 import {
@@ -8,6 +8,10 @@ import {
 import { accessoryFrameName } from "../sprites/accessory-frame";
 import { FLAG_CLOTH_ORIGIN, FLAG_GLOBE_CENTER } from "../sprites/flag-layout";
 import { FLAG_CLOTH_BANDS } from "../sprites/flag-shear";
+import {
+  ACCESSORY_BASE_MATRIX,
+  accessoryColor,
+} from "../actors/hedgehog/accessory-colors";
 
 type SpriteFrame = {
   frame: { x: number; y: number; w: number; h: number };
@@ -29,18 +33,19 @@ const sprites = spritesData as SpritesJSON;
 // hue-rotate: degrees (same as PixiJS)
 // saturate: multiplier (1 = 100%, 1.2 = 120%, 3 = 300%)
 // brightness: multiplier (1 = 100%, 0.7 = 70%, 1.3 = 130%)
-const COLOR_TO_CSS_FILTER_MAP: Record<HedgehogActorColorOption, string> = {
-  red: "hue-rotate(-40deg) saturate(280%) brightness(90%)",
-  green: "hue-rotate(60deg) saturate(100%)",
-  blue: "hue-rotate(200deg) saturate(300%) brightness(100%)",
-  purple: "hue-rotate(240deg)",
-  dark: "brightness(70%)",
-  light: "brightness(130%)",
-  sepia: "sepia(100%)", // Use native CSS sepia filter for proper sepia tone
-  invert: "invert(100%)",
-  greyscale: "grayscale(100%)",
-  rainbow: "", // No filter for rainbow
-};
+export const COLOR_TO_CSS_FILTER_MAP: Record<HedgehogActorColorOption, string> =
+  {
+    red: "hue-rotate(-40deg) saturate(280%) brightness(90%)",
+    green: "hue-rotate(60deg) saturate(100%)",
+    blue: "hue-rotate(200deg) saturate(300%) brightness(100%)",
+    purple: "hue-rotate(240deg)",
+    dark: "brightness(70%)",
+    light: "brightness(130%)",
+    sepia: "sepia(100%)", // Use native CSS sepia filter for proper sepia tone
+    invert: "invert(100%)",
+    greyscale: "grayscale(100%)",
+    rainbow: "", // No filter for rainbow
+  };
 
 interface StaticHedgehogProps {
   options: HedgehogActorOptions;
@@ -184,6 +189,11 @@ export function StaticHedgehog({
   className,
   style,
 }: StaticHedgehogProps) {
+  // useId's output (e.g. «r0») isn't a safe url(#...) fragment.
+  const baseFilterId = `hedgehog-accessory-${useId().replace(/[^\w-]/g, "")}`;
+  const hasColoredAccessory = options.accessories?.some(
+    (accessory) => accessoryColor(options, accessory) !== null
+  );
   const spriteName = `skins/${options.skin ?? "default"}/idle/tile000.png`;
   const baseStyle = getSpriteStyle(spriteName, assetsUrl);
 
@@ -213,17 +223,38 @@ export function StaticHedgehog({
       {/* Held flag, unfiltered so the colour option doesn't recolour it */}
       {options.flag && <StaticFlag flag={options.flag} assetsUrl={assetsUrl} />}
 
-      {/* Accessories */}
+      {/* The accessory colour base (see accessory-colors.ts), as an SVG
+          filter running the same matrix as the game. */}
+      {hasColoredAccessory && (
+        <svg
+          width="0"
+          height="0"
+          aria-hidden="true"
+          style={{ position: "absolute" }}
+        >
+          <filter id={baseFilterId} colorInterpolationFilters="sRGB">
+            <feColorMatrix
+              type="matrix"
+              values={ACCESSORY_BASE_MATRIX.join(" ")}
+            />
+          </filter>
+        </svg>
+      )}
+
+      {/* Accessories: in their own colour if they have one, else the hedgehog's */}
       {options.accessories?.map((accessory) => {
         const accessoryName = accessoryFrameName(options.skin, accessory);
         const accessoryStyle = getSpriteStyle(accessoryName, assetsUrl);
+        const color = accessoryColor(options, accessory);
 
         return (
           <div
             key={accessory}
             style={{
               ...accessoryStyle,
-              filter: colorFilter,
+              filter: color
+                ? `url(#${baseFilterId}) ${COLOR_TO_CSS_FILTER_MAP[color]}`
+                : colorFilter,
             }}
           />
         );

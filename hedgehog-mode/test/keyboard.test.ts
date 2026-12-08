@@ -37,6 +37,12 @@ describe("resolveControlKey", () => {
     expect(resolveControlKey(event("KeyQ", "q"))).toBeNull();
     expect(resolveControlKey(event("Enter", "Enter"))).toBeNull();
   });
+
+  it("ignores a synthetic event that reports neither code nor key", () => {
+    expect(
+      resolveControlKey({ code: "" } as Pick<KeyboardEvent, "code" | "key">)
+    ).toBeNull();
+  });
 });
 
 describe("normalizeEventKey", () => {

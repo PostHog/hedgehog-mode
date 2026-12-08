@@ -60,7 +60,8 @@ export function resolveControlKey(
   if (byCode) {
     return byCode;
   }
-  return KEY_MAPPING[event.key?.toLowerCase()] ?? null;
+  const key = normalizeEventKey(event);
+  return key ? (KEY_MAPPING[key] ?? null) : null;
 }
 
 /**

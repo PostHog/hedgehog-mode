@@ -363,6 +363,10 @@ export const styles = `
     gap: var(--spacing-xs);
   }
 
+  .AccessorySlot + .AccessorySlot {
+    margin-top: var(--spacing-xs);
+  }
+
   .AccessorySlotTitle {
     font-size: var(--font-size-sm);
     opacity: 0.7;
@@ -371,6 +375,9 @@ export const styles = `
   .ScrollRow {
     /* The offsetParent for its tiles, so it can scroll to the selected one. */
     position: relative;
+    /* Don't let the tiles count towards the panel's minimum width, or the row
+       stretches whatever contains it instead of scrolling. */
+    contain: inline-size;
     display: flex;
     gap: var(--spacing-sm);
     overflow-x: auto;

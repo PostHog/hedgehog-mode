@@ -52,4 +52,17 @@ describe("guardMissingUniforms", () => {
     expect(renderer.gl.uniform1f).toHaveBeenCalledTimes(1);
     expect(renderer.gl.uniform1f).toHaveBeenCalledWith("alpha", 0.5);
   });
+
+  it("builds the fallback once while the program stays degraded", () => {
+    const { group, programUniforms, renderer } = setup();
+    const generate = vi.fn(polyfill);
+    const sync = guardMissingUniforms(generate)(group, programUniforms);
+
+    for (let i = 0; i < 3; i++) {
+      sync({ uAlpha: programUniforms.uAlpha }, group.uniforms, renderer);
+    }
+
+    // once for the fast path, once for the fallback
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
 });

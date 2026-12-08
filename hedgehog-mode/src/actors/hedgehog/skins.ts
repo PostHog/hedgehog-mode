@@ -3,7 +3,7 @@ import type { HedgehogModeInterface } from "../../types";
 import type { HedgehogActor } from "../Hedgehog";
 import { COLLISIONS } from "../../misc/collisions";
 import {
-  HedgehogSkinAbility,
+  HedgehogAbility,
   HogzillaAbility,
   PigAbility,
   SpiderHogAbility,
@@ -41,7 +41,7 @@ export interface HedgehogSkinDefinition {
   createAbility?: (
     actor: HedgehogActor,
     game: HedgehogModeInterface
-  ) => HedgehogSkinAbility;
+  ) => HedgehogAbility;
 }
 
 const DEFAULT_COLLISION_MASK =

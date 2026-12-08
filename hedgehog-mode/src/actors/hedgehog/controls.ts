@@ -123,9 +123,9 @@ export class HedgehogActorControls {
             clearInterval(fireInterval);
           }
           fireInterval = setInterval(() => {
-            this.actor.maybeSpawnFireball();
+            this.actor.fireAbilities();
           }, 100);
-          this.actor.maybeSpawnFireball();
+          this.actor.fireAbilities();
         },
         off: () => {
           if (fireInterval) {

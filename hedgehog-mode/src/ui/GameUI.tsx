@@ -101,7 +101,7 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
   }, []);
 
   const isFullscreen = isTouchDevice && showConfiguration;
-  const derivedWidth = showConfiguration ? 500 : width;
+  const derivedWidth = showConfiguration ? 600 : width;
   const MIN_WINDOW_HEIGHT = showConfiguration ? 300 : 50;
 
   const setPosition = useCallback(

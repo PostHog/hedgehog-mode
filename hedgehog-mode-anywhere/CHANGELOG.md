@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-08
+
+- Accessories come in colours: every accessory can be worn in any of the hedgehog's colours (a red beret is `beret` in `red`, not another PNG). A coloured accessory is saved as `{ id, color }` in the existing `accessories` list (uncoloured ones stay plain ids), so existing saved configs load unchanged and sync like everything else (via `@posthog/hedgehog-mode@0.1.0`)
+- The customization UI (popup and in-page) now treats accessories as slots: one scrolling row each for headwear, eyewear and other, with a colour picker under whatever's worn. Sections run colours, accessories, skins, flags
+- The in-page customization panel is wider and no longer slides off the right edge of the screen when opened next to a hedgehog standing there
+
 ## 2026-07-21
 
 - Keep the hedgehog off the top strip of the window: platform discovery now ignores the top 100px, so he no longer perches on sticky headers/nav bars where he's clipped against the top edge (`platforms.viewportPadding.top`)

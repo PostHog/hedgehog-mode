@@ -101,15 +101,11 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
   }, []);
 
   const isFullscreen = isTouchDevice && showConfiguration;
-  const derivedWidth = showConfiguration ? 500 : width;
+  const derivedWidth = showConfiguration ? 600 : width;
   const MIN_WINDOW_HEIGHT = showConfiguration ? 300 : 50;
 
   const setPosition = useCallback(
     (actor?: GameUIProps["actor"], force?: boolean) => {
-      if (hovering && !force && !isTouchDevice) {
-        return;
-      }
-
       if (ref.current && isFullscreen) {
         const fullHeight = window.innerHeight - WINDOW_MARGIN * 2;
         ref.current.style.left = `${WINDOW_MARGIN}px`;
@@ -126,6 +122,22 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
         const renderedWidth = ref.current.offsetWidth || derivedWidth;
         let x = pos.x - renderedWidth / 2;
         let y = window.innerHeight - pos.y + 40; // offset for height of the hedgehog
+
+        // While hovered the box stays put rather than chasing the hedgehog, but
+        // it is still clamped below: it can grow under the mouse (opening the
+        // customization widens it, animating), and must not grow off screen.
+        const left = parseFloat(ref.current.style.left);
+        const bottom = parseFloat(ref.current.style.bottom);
+        if (
+          hovering &&
+          !force &&
+          !isTouchDevice &&
+          !isNaN(left) &&
+          !isNaN(bottom)
+        ) {
+          x = left;
+          y = bottom;
+        }
 
         x = Math.max(WINDOW_MARGIN, x);
         x = Math.min(window.innerWidth - renderedWidth - WINDOW_MARGIN, x);

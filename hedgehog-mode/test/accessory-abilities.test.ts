@@ -12,7 +12,9 @@ const { created } = vi.hoisted(() => ({
   }>,
 }));
 
-vi.mock("../src/actors/hedgehog/config", () => ({
+// Partial: the real `wornAccessories` reads plain ids and `{ id, color }` alike.
+vi.mock("../src/actors/hedgehog/config", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getAccessoryInfo: (accessory: string) =>
     accessory === "catherine-wheel"
       ? {
@@ -35,7 +37,7 @@ vi.mock("../src/actors/hedgehog/config", () => ({
 
 import { HedgehogAccessoryAbilities } from "../src/actors/hedgehog/accessory-abilities";
 
-const makeActor = (accessories: string[]) => ({ options: { accessories } });
+const makeActor = (accessories: unknown[]) => ({ options: { accessories } });
 
 describe("HedgehogAccessoryAbilities", () => {
   beforeEach(() => {
@@ -143,5 +145,16 @@ describe("HedgehogAccessoryAbilities", () => {
 
     expect(() => abilities.sync()).not.toThrow();
     expect(created).toHaveLength(0);
+  });
+
+  it("builds the ability for a coloured accessory too", () => {
+    const actor = makeActor([{ id: "catherine-wheel", color: "red" }]);
+    const abilities = new HedgehogAccessoryAbilities(
+      actor as never,
+      {} as never
+    );
+    abilities.sync();
+    expect(created).toHaveLength(1);
+    expect(created[0].builtFor).toBe("catherine-wheel");
   });
 });

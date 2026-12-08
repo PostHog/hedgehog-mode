@@ -26,6 +26,7 @@ import { Actor } from "./actors/Actor";
 import { GlobalKeyboardListeners } from "./misc/GlobalKeyboardListeners";
 import {
   HedgehogActorAccessoryOption,
+  HedgehogActorColorOption,
   HedgehogActorOptions,
 } from "./actors/hedgehog/config";
 import { GameStateManager } from "./state";
@@ -49,10 +50,14 @@ export type {
   HedgehogActorFlagOption,
   HedgehogActorFlagInfo,
   HedgehogActorAccessoryInfo,
+  HedgehogActorAccessory,
+  HedgehogActorWornAccessory,
 } from "./actors/hedgehog/config";
 export {
   HedgehogActorColorOptions,
   getRandomAccessoryCombo,
+  wornAccessories,
+  toAccessory,
   HedgehogActorAccessoryOptions,
   HedgehogActorSkinOptions,
   HedgehogActorFlagOptions,
@@ -189,9 +194,10 @@ export class HedgeHogMode implements HedgehogModeInterface {
 
   spawnAccessory(
     accessory: HedgehogActorAccessoryOption,
-    position: Matter.Vector
+    position: Matter.Vector,
+    color?: HedgehogActorColorOption | null
   ): Accessory {
-    const el = new Accessory(this, { accessory, position });
+    const el = new Accessory(this, { accessory, position, color });
     this.elements.push(el);
     return el;
   }

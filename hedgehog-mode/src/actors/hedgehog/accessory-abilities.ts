@@ -2,7 +2,7 @@ import type { HedgehogModeInterface } from "../../types";
 import type { HedgehogActor } from "../Hedgehog";
 import type { HedgehogAbility } from "./abilities";
 import type { HedgehogActorAccessoryOption } from "./config";
-import { getAccessoryInfo } from "./config";
+import { getAccessoryInfo, wornAccessories } from "./config";
 
 /**
  * Owns the abilities granted by whatever a hedgehog is wearing. Diffs rather
@@ -18,7 +18,10 @@ export class HedgehogAccessoryAbilities {
 
   /** Reconcile the built abilities with what the hog is wearing right now. */
   sync(): void {
-    const worn = new Set(this.actor.options.accessories ?? []);
+    // Ids only: a coloured accessory is stored as `{ id, color }`.
+    const worn = new Set(
+      wornAccessories(this.actor.options.accessories).map(({ id }) => id)
+    );
 
     this.abilities.forEach((ability, accessory) => {
       if (!worn.has(accessory)) {

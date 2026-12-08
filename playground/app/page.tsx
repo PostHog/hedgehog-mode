@@ -14,6 +14,12 @@ import Link from "next/link";
 
 export default function Home() {
   const [game, setGame] = useState<HedgeHogMode | null>(null);
+  // Unmounting the renderer destroys its game; remounting boots a fresh one.
+  const [running, setRunning] = useState(true);
+  const stop = () => {
+    setRunning(false);
+    setGame(null);
+  };
   const spawnHedgehog = async (count: number) => {
     for (let i = 0; i < count; i++) {
       // A stopped game is single-use: its pixi stage is gone, so spawning into
@@ -65,13 +71,8 @@ export default function Home() {
           </Button>
           <Button onClick={spawnEachSkin}>Spawn one of each skin</Button>
 
-          <Button
-            onClick={() => {
-              game?.destroy();
-              setGame(null);
-            }}
-          >
-            Stop game
+          <Button onClick={() => (running ? stop() : setRunning(true))}>
+            {running ? "Stop game" : "Start game"}
           </Button>
 
           <Link href="/config">
@@ -82,31 +83,31 @@ export default function Home() {
           </Link>
         </div>
       </main>
-      <HedgehogModeRenderer
-        config={{
-          assetsUrl: "/assets",
-          platforms: {
-            selector: ".border",
-            viewportPadding: {
-              top: 50,
+      {running && (
+        <HedgehogModeRenderer
+          config={{
+            assetsUrl: "/assets",
+            platforms: {
+              selector: ".border",
+              viewportPadding: {
+                top: 50,
+              },
             },
-          },
-          onQuit: (game) => {
-            console.log("onQuit");
-            game.getAllHedgehogs().forEach((hedgehog) => {
-              hedgehog.updateSprite("wave", {
-                reset: true,
-                loop: false,
+            onQuit: (game) => {
+              console.log("onQuit");
+              game.getAllHedgehogs().forEach((hedgehog) => {
+                hedgehog.updateSprite("wave", {
+                  reset: true,
+                  loop: false,
+                });
               });
-            });
 
-            setTimeout(() => {
-              game.destroy();
-            }, 1000);
-          },
-        }}
-        onGameReady={setGame}
-      />
+              setTimeout(stop, 1000);
+            },
+          }}
+          onGameReady={setGame}
+        />
+      )}
     </div>
   );
 }

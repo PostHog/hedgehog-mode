@@ -41,7 +41,8 @@ export function guardMissingUniforms(
       if (fallback?.key !== key) {
         if (!warned) {
           warned = true;
-          // eslint-disable-next-line no-console           console.warn(
+          // eslint-disable-next-line no-console
+          console.warn(
             "[hedgehog-mode] skipping uniforms missing from the running program:",
             names.filter((name) => !ud[name])
           );

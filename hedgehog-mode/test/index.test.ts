@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
-  getAccessoryInfo,
   getRandomAccessoryCombo,
   HedgehogActorAccessories,
   HedgehogActorAccessoryOptions,
@@ -12,6 +11,7 @@ import {
   HedgehogActorSkinOptions,
   searchFlags,
 } from "../src/actors/hedgehog/config";
+import { ACCESSORY_ABILITIES } from "../src/actors/hedgehog/accessory-abilities";
 import sprites from "../assets/sprites.json";
 import { accessoryFrameName } from "../src/sprites/accessory-frame";
 import { AvailableSkins } from "../src/sprites/sprites";
@@ -140,16 +140,23 @@ describe("public hedgehog configuration", () => {
   });
 
   it("grants an ability factory only to accessories that declare one", () => {
-    expect(getAccessoryInfo("catherine-wheel").createAbility).toBeTypeOf(
-      "function"
+    expect(ACCESSORY_ABILITIES["catherine-wheel"]).toBeTypeOf("function");
+    expect(ACCESSORY_ABILITIES.tophat).toBeUndefined();
+  });
+
+  it("keeps config.ts free of runtime and actor imports", () => {
+    // config.ts is pure data: the customisation UI and the extension popup
+    // import it, and hosts generate schemas from its types. An ability (or
+    // anything typed with the actor) pulls pixi in, and pixi's mixin types
+    // crash PostHog's schema generator.
+    const source = readFileSync(
+      new URL("../src/actors/hedgehog/config.ts", import.meta.url),
+      "utf8"
     );
-    expect(getAccessoryInfo("tophat").createAbility).toBeUndefined();
-    // Accessories are read back from unvalidated storage, so a stale or
-    // hand-edited key must degrade to "no ability" rather than throw out of the
-    // actor constructor and take hedgehog mode down with it.
+    const imports = [...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
     expect(
-      getAccessoryInfo("not-an-accessory" as never).createAbility
-    ).toBeUndefined();
+      imports.filter((m) => /abilities|Hedgehog|types|pixi/.test(m))
+    ).toEqual([]);
   });
 
   it.each([

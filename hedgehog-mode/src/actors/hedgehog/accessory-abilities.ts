@@ -1,8 +1,28 @@
 import type { HedgehogModeInterface } from "../../types";
 import type { HedgehogActor } from "../Hedgehog";
-import type { HedgehogAbility } from "./abilities";
+import { CatherineWheelAbility, type HedgehogAbility } from "./abilities";
 import type { HedgehogActorAccessoryOption } from "./config";
-import { getAccessoryInfo, wornAccessories } from "./config";
+import { wornAccessories } from "./config";
+
+/**
+ * The accessories that do something. Lives here rather than in config.ts's
+ * registry on purpose: config.ts is the pure-data module the customisation UI
+ * and the extension popup import, and its types are what hosts (PostHog's
+ * schema generator) walk. An ability drags in the actor and with it pixi.
+ */
+export const ACCESSORY_ABILITIES: Partial<
+  Record<
+    HedgehogActorAccessoryOption,
+    (
+      actor: HedgehogActor,
+      game: HedgehogModeInterface,
+      accessory: HedgehogActorAccessoryOption
+    ) => HedgehogAbility
+  >
+> = {
+  "catherine-wheel": (actor, game, accessory) =>
+    new CatherineWheelAbility(actor, game, accessory),
+};
 
 /**
  * Owns the abilities granted by whatever a hedgehog is wearing. Diffs rather
@@ -34,7 +54,7 @@ export class HedgehogAccessoryAbilities {
       if (this.abilities.has(accessory)) {
         return;
       }
-      const createAbility = getAccessoryInfo(accessory).createAbility;
+      const createAbility = ACCESSORY_ABILITIES[accessory];
       if (!createAbility) {
         return;
       }

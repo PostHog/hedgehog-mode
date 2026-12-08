@@ -60,5 +60,19 @@ export function resolveControlKey(
   if (byCode) {
     return byCode;
   }
-  return KEY_MAPPING[event.key?.toLowerCase()] ?? null;
+  const key = normalizeEventKey(event);
+  return key ? (KEY_MAPPING[key] ?? null) : null;
+}
+
+/**
+ * The lowercased key an event reports, or null when it reports none.
+ *
+ * TRICKY: password managers, autofill and framework code dispatch synthetic
+ * keydown events with no `key` at all. Reading it directly throws a TypeError
+ * out of a `window` listener and into the host page.
+ */
+export function normalizeEventKey(
+  event: Pick<KeyboardEvent, "key">
+): string | null {
+  return typeof event.key === "string" ? event.key.toLowerCase() : null;
 }

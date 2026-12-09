@@ -25,6 +25,10 @@ const MOVE_COLORS: Record<MoveKind, number> = {
  */
 export class Navigator {
   private surfaces: Surface[] = [];
+  // One id per element for good, so a route planned before a rebuild still
+  // means the same platforms after it.
+  private ids = new WeakMap<object, number>();
+  private nextId = 0;
   private signature = "";
   private checkedAt = -Infinity;
   private graphs = new Map<string, NavGraph>();
@@ -51,6 +55,28 @@ export class Navigator {
     return this.graphFor(motionOf(hog, this.game));
   }
 
+  /**
+   * Whether another hog is standing at, or on its way to, (x, y): somewhere to
+   * leave alone when picking where to go, or they pile up on each other.
+   */
+  isTaken(hog: HedgehogActor, x: number, y: number): boolean {
+    const room = motionOf(hog, this.game).width;
+    return this.game.getAllHedgehogs().some((other) => {
+      const body = other.rigidBody;
+      if (other === hog || !body || other.isDead) {
+        return false;
+      }
+      const near = (ox: number, oy: number) =>
+        Math.abs(oy - y) < 10 && Math.abs(ox - x) < room;
+      const { goal, graph } = other.ai.follower;
+      const goalY = goal && graph?.byId.get(goal.surface)?.y;
+      return (
+        near(body.position.x, body.bounds.max.y) ||
+        (goal !== undefined && goalY !== undefined && near(goal.x, goalY))
+      );
+    });
+  }
+
   private refresh(): void {
     const now = this.game.clock.now;
     if (now - this.checkedAt < CHECK_MS) {
@@ -58,11 +84,19 @@ export class Navigator {
     }
     this.checkedAt = now;
     const surfaces: Surface[] = [];
+    const idOf = (element: object) => {
+      let id = this.ids.get(element);
+      if (id === undefined) {
+        id = this.nextId++;
+        this.ids.set(element, id);
+      }
+      return id;
+    };
     for (const element of this.game.elements) {
       const body = element.rigidBody;
       if (body?.label === "SyncedPlatform" && !body.isSensor) {
         surfaces.push({
-          id: surfaces.length,
+          id: idOf(element),
           left: body.bounds.min.x,
           right: body.bounds.max.x,
           y: body.bounds.min.y,
@@ -70,7 +104,7 @@ export class Navigator {
       } else if (body?.label === "Ground") {
         // The ground is wider than the screen, but hogs wrap at its edges.
         surfaces.push({
-          id: surfaces.length,
+          id: idOf(element),
           left: 0,
           right: window.innerWidth,
           y: body.bounds.min.y,
@@ -79,7 +113,8 @@ export class Navigator {
     }
     const signature = surfaces
       .map(
-        (s) => `${Math.round(s.left)},${Math.round(s.right)},${Math.round(s.y)}`
+        (s) =>
+          `${s.id}:${Math.round(s.left)},${Math.round(s.right)},${Math.round(s.y)}`
       )
       .join(";");
     if (signature !== this.signature) {
@@ -117,7 +152,7 @@ export class Navigator {
       if (!graph || !follower.goal || !h.rigidBody) {
         continue;
       }
-      const y = (id: number) => graph.surfaces[id]?.y ?? 0;
+      const y = (id: number) => graph.byId.get(id)?.y ?? 0;
       paths.moveTo(h.rigidBody.position.x, h.rigidBody.bounds.max.y);
       for (const move of follower.path) {
         paths.lineTo(move.takeoff, y(move.from)).lineTo(move.land, y(move.to));
@@ -134,8 +169,8 @@ export class Navigator {
 function drawGraph(g: Graphics, graph: NavGraph): void {
   g.clear();
   for (const move of graph.moves) {
-    const from = graph.surfaces[move.from];
-    const to = graph.surfaces[move.to];
+    const from = graph.byId.get(move.from)!;
+    const to = graph.byId.get(move.to)!;
     g.moveTo(move.takeoff, from.y)
       .lineTo(move.land, to.y)
       .stroke({ color: MOVE_COLORS[move.kind], width: 1, alpha: 0.35 });

@@ -42,6 +42,7 @@ export type Move = {
 
 export type NavGraph = {
   surfaces: Surface[];
+  byId: Map<number, Surface>;
   motion: Motion;
   moves: Move[];
   movesFrom: Map<number, Move[]>;
@@ -141,10 +142,46 @@ function bestMove(
   a: Surface,
   b: Surface,
   motion: Motion,
-  arcs: Arcs
+  arcs: Arcs,
+  byHeight: Surface[]
 ): Move | null {
   const rise = a.y - b.y;
   const half = motion.width / 2;
+
+  /**
+   * The x nearest `preferred` in `target` where a hog coming down from
+   * `top` reaches `b` without something else catching it first (a platform
+   * over `b` would), or null if all of `target` is covered.
+   */
+  const clearLanding = (
+    top: number,
+    preferred: number,
+    [min, max]: [number, number]
+  ): number | null => {
+    const covers: [number, number][] = [];
+    for (const c of byHeight) {
+      if (c.y >= b.y) {
+        break;
+      }
+      if (c !== a && c.y > top && c.right + half > min && c.left - half < max) {
+        covers.push([c.left - half, c.right + half]);
+      }
+    }
+    const clear = (x: number) =>
+      x >= min && x <= max && covers.every(([l, r]) => x <= l || x >= r);
+    const options = [clamp(preferred, min, max), min, max];
+    covers.forEach(([l, r]) => options.push(l - 1, r + 1));
+    let best: number | null = null;
+    for (const x of options) {
+      if (
+        clear(x) &&
+        (best === null || Math.abs(x - preferred) < Math.abs(best - preferred))
+      ) {
+        best = x;
+      }
+    }
+    return best;
+  };
   let best: Move | null = null;
   const move = (
     kind: MoveKind,
@@ -175,7 +212,7 @@ function bestMove(
     const lo = Math.max(aMin, target[0]);
     const hi = Math.min(aMax, target[1]);
     const takeoff = lo <= hi ? (lo + hi) / 2 : aMax < target[0] ? aMax : aMin;
-    jumps(takeoff, clamp(takeoff, ...target));
+    jumps(takeoff, target);
   } else {
     // Level or down: off one end of `a`, landing clear of it (or the hog
     // just comes back down on `a`). Walk off, or jump off for more reach.
@@ -195,27 +232,32 @@ function bestMove(
       if (target[0] > target[1]) {
         continue;
       }
-      const land = clamp(edge + side * half, ...target);
       const fall = landingStep(arcs.fall, rise);
+      const land = clearLanding(a.y, edge + side * half, target);
       if (
         rise < -STEP &&
         fall !== null &&
+        land !== null &&
         Math.abs(land - edge) <= motion.speed * fall * REACH_SLACK + half
       ) {
         move("drop", edge, land, fall);
       }
-      jumps(edge, land);
+      jumps(edge, target);
     }
   }
 
-  function jumps(takeoff: number, land: number) {
-    const need = Math.abs(land - takeoff);
+  function jumps(takeoff: number, target: [number, number]) {
     for (const [kind, path] of [
       ["jump", arcs.jump],
       ["double", arcs.double],
     ] as const) {
       const steps = path && landingStep(path, rise);
-      if (steps && need <= motion.speed * steps * REACH_SLACK) {
+      const land = steps && clearLanding(a.y - path.peak, takeoff, target);
+      if (
+        steps &&
+        land !== null &&
+        Math.abs(land - takeoff) <= motion.speed * steps * REACH_SLACK
+      ) {
         move(kind, takeoff, land, steps);
       }
     }
@@ -233,11 +275,12 @@ export function buildNavGraph(surfaces: Surface[], motion: Motion): NavGraph {
   // No move covers more ground sideways than a double jump's whole flight.
   const reach =
     motion.speed * (arcs.double ?? arcs.jump).heights.length + motion.width;
+  const byHeight = [...surfaces].sort((p, q) => p.y - q.y);
   const all: Move[] = [];
   for (const a of surfaces) {
     for (const b of surfaces) {
       if (a !== b && Math.max(b.left - a.right, a.left - b.right) <= reach) {
-        const move = bestMove(a, b, motion, arcs);
+        const move = bestMove(a, b, motion, arcs, byHeight);
         if (move) {
           all.push(move);
         }
@@ -264,7 +307,8 @@ export function buildNavGraph(surfaces: Surface[], motion: Motion): NavGraph {
   moves.forEach((m) =>
     movesFrom.set(m.from, [...(movesFrom.get(m.from) ?? []), m])
   );
-  return { surfaces, motion, moves, movesFrom };
+  const byId = new Map(surfaces.map((s) => [s.id, s]));
+  return { surfaces, byId, motion, moves, movesFrom };
 }
 
 /**

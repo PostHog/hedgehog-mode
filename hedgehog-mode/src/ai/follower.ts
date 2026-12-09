@@ -31,8 +31,10 @@ export type FollowStatus = "idle" | "moving" | "arrived" | "unreachable";
 const ARRIVED = 6;
 // Close enough to a takeoff point to jump from it, px.
 const TAKEOFF = 4;
-// No progress for this many steps on the ground: replan, then give up.
-const STUCK_STEPS = 90;
+// Moved less than STUCK_PX in STUCK_STEPS steps on the ground (usually another
+// hog in the way): hop and replan, and after a few of those, give up.
+const STUCK_STEPS = 40;
+const STUCK_PX = 10;
 
 /**
  * Walks a hog along a planned route: walk to the takeoff, jump (and jump again
@@ -47,9 +49,11 @@ export class PathFollower {
   /** The graph the current path was planned on. */
   graph?: NavGraph;
   private jumpsThisMove = 0;
-  private lastX = 0;
-  private stuckFor = 0;
+  private windowX = 0;
+  private windowSteps = 0;
   private replans = 0;
+  // Steps left of backing off after getting stuck (see checkStuck).
+  private backingOff = 0;
 
   /** Head for the surface under `point` (a pickup, another hog's feet...). */
   goTo(graph: NavGraph, mover: Mover, point: { x: number; y: number }): void {
@@ -104,9 +108,24 @@ export class PathFollower {
       return;
     }
 
+    if (this.backingOff > 0) {
+      this.backingOff--;
+      return;
+    }
+
     const on = surfaceUnder(graph, mover.x, mover.feet);
     if (!on) {
-      // On something that isn't a surface (another hog): just head for it.
+      // Standing on another hog. Right over the goal is close enough (it's
+      // taken); otherwise head on, and hop off if that goes nowhere.
+      const below = surfaceBelow(graph, mover.x, mover.feet);
+      if (
+        below?.id === this.goal.surface &&
+        Math.abs(this.goal.x - mover.x) < graph.motion.width * 1.5
+      ) {
+        this.status = "arrived";
+        mover.steer(0);
+        return;
+      }
       this.steerFor(mover, move?.takeoff ?? this.goal.x);
       this.checkStuck(graph, mover);
       return;
@@ -151,7 +170,8 @@ export class PathFollower {
   private plan(graph: NavGraph, mover: Mover): void {
     this.graph = graph;
     this.jumpsThisMove = 0;
-    this.stuckFor = 0;
+    this.windowSteps = 0;
+    this.windowX = mover.x;
     const goal = this.goal;
     const on = surfaceUnder(graph, mover.x, mover.feet);
     if (!goal || !on) {
@@ -175,19 +195,33 @@ export class PathFollower {
   }
 
   private checkStuck(graph: NavGraph, mover: Mover): void {
-    this.stuckFor =
-      Math.abs(mover.x - this.lastX) < 0.2 ? this.stuckFor + 1 : 0;
-    this.lastX = mover.x;
-    if (this.stuckFor < STUCK_STEPS) {
+    // Over a window rather than step to step: a hog shoving against another
+    // one jitters back and forth a pixel or two and never reads as still.
+    if (++this.windowSteps < STUCK_STEPS) {
+      return;
+    }
+    const moved = Math.abs(mover.x - this.windowX);
+    this.windowSteps = 0;
+    this.windowX = mover.x;
+    if (moved >= STUCK_PX) {
       return;
     }
     this.replans++;
-    if (this.replans > 2) {
+    if (this.replans > 3) {
       this.status = "unreachable";
       mover.steer(0);
       return;
     }
-    mover.jump();
+    // Usually another hog in the way, often one stuck on us the same way. If
+    // both hopped every time they'd hop in sync forever, so it's a coin toss:
+    // hop over, or back off a moment and let them go first.
+    if (Math.random() < 0.5) {
+      mover.jump();
+    } else {
+      const away = this.path[0]?.takeoff ?? this.goal?.x ?? mover.x;
+      mover.steer(Math.sign(mover.x - away) * graph.motion.speed);
+      this.backingOff = 15 + Math.floor(Math.random() * 30);
+    }
     this.plan(graph, mover);
   }
 }

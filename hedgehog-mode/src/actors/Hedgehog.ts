@@ -33,7 +33,7 @@ import { AvailableSkins, type AvailableSpriteFrames } from "../sprites/sprites";
 import { accessoryFrameName } from "../sprites/accessory-frame";
 import { FlagCloth } from "./hedgehog/flag-cloth";
 import type { GameClock } from "../misc/clock";
-import type { NavGraph } from "../ai/nav";
+import type { Navigator } from "../ai/navigator";
 
 // While holding a flag only these play: waving etc. would need a free paw.
 const FLAG_ANIMATIONS = ["idle", "walk", "jump", "fall"];
@@ -296,8 +296,8 @@ export class HedgehogActor extends Actor {
   }
 
   /** How he gets around the page (see ai/navigator.ts). */
-  get navGraph(): NavGraph {
-    return this.game.nav.forHog(this);
+  get nav(): Navigator {
+    return this.game.nav;
   }
 
   /** Knocked back, so walking is ignored for now. */

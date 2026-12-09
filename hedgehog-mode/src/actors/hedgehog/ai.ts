@@ -6,7 +6,7 @@ import type { HedgehogActor } from "../Hedgehog";
 // Give up on a visit that's taking this long (ms of game time).
 const VISIT_MS = 20000;
 // Tries at picking somewhere reachable before settling for a plain walk.
-const VISIT_TRIES = 4;
+const VISIT_TRIES = 8;
 
 export class HedgehogActorAI {
   /** Walks him along planned routes. Hog Wars brains drive it too. */
@@ -102,7 +102,7 @@ export class HedgehogActorAI {
     if (!this.visiting || !this.actor.rigidBody) {
       return;
     }
-    this.follower.update(this.actor.navGraph, this.mover);
+    this.follower.update(this.actor.nav.forHog(this.actor), this.mover);
     if (this.follower.status !== "moving") {
       this.stopVisiting();
       this.pause(1000 + Math.random() * 3000);
@@ -138,12 +138,15 @@ export class HedgehogActorAI {
   }
 
   private visit(): void {
-    const graph = this.actor.navGraph;
-    // Somewhere else: off the ground if there's anything to stand on.
+    const nav = this.actor.nav;
+    const graph = nav.forHog(this.actor);
     const places = graph.surfaces.filter((s) => s.right - s.left > 20);
     for (let i = 0; i < VISIT_TRIES && places.length > 0; i++) {
       const surface = sample(places)!;
       const x = surface.left + Math.random() * (surface.right - surface.left);
+      if (nav.isTaken(this.actor, x, surface.y)) {
+        continue;
+      }
       this.follower.goTo(graph, this.mover, { x, y: surface.y });
       if (this.follower.status === "moving") {
         this.visiting = true;

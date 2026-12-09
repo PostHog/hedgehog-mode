@@ -49,6 +49,22 @@ describe("nav graph", () => {
     expect(down.land < low.left || down.land > low.right).toBe(true);
   });
 
+  it("won't land somewhere a platform overhead would catch it first", () => {
+    // `under` is tucked beneath `roof`, low enough that even a jump from the
+    // ground goes up past the roof: every way down onto it hits the roof.
+    const roof = { id: 1, left: 400, right: 600, y: 690 };
+    const under = { id: 2, left: 450, right: 550, y: 740 };
+    const beside = { id: 3, left: 200, right: 300, y: 740 };
+    const tucked = buildNavGraph([GROUND, roof, under, beside], HOG);
+    expect(tucked.moves.some((m) => m.to === 2)).toBe(false);
+
+    // Half covered: it aims for the uncovered half.
+    const wide = { id: 2, left: 450, right: 800, y: 740 };
+    const graph = buildNavGraph([GROUND, roof, wide], HOG);
+    const onto = graph.moves.find((m) => m.from === 0 && m.to === 2)!;
+    expect(onto.land).toBeGreaterThan(600 + HOG.width / 2);
+  });
+
   it("walks across level surfaces with a hog-sized gap", () => {
     const a = { id: 0, left: 0, right: 100, y: 500 };
     const b = { id: 1, left: 110, right: 200, y: 500 };

@@ -6,10 +6,52 @@
 // app/page.tsx), like a real site where every chip, card and button is
 // furniture. Platforms are one-way, and a hog jumps ~150px (more with a double
 // jump), so the steps here are kept to 30-80px: everything is climbable.
+//
+// It's also the control panel: the orange buttons do the thing they say, and
+// every other button does something stupider.
+
+import Link from "next/link";
+import { useState } from "react";
+import { Button } from "./Button";
 
 const ORANGE = "#f54e00";
 const chip = "border border-gray-300 rounded-md bg-white";
 const tile = "border border-gray-200 rounded-lg bg-white shadow-sm";
+const primary =
+  "border border-transparent rounded-md px-4 py-2 text-sm font-medium text-white";
+const ORANGE_BG = { backgroundColor: ORANGE };
+// One above `.GameContainer--hogwars`; the game's own UI still wins the tie.
+const aboveTheWar = "relative z-[2147483001]";
+
+export type LandingActions = {
+  running: boolean;
+  toggleRunning: () => void;
+  hogWars: boolean;
+  toggleHogWars: () => void;
+  spawn: (count: number) => void;
+  spawnEachSkin: () => void;
+  talk: () => void;
+};
+
+/** A button that swaps its label for the hedgehog's honest take, and back. */
+function Quip({
+  label,
+  quip,
+  className,
+  style,
+}: {
+  label: string;
+  quip: string;
+  className: string;
+  style?: React.CSSProperties;
+}) {
+  const [said, setSaid] = useState(false);
+  return (
+    <Button className={className} style={style} onClick={() => setSaid(!said)}>
+      {said ? quip : label}
+    </Button>
+  );
+}
 
 const TITLE = "HEDGEHOG MODE";
 
@@ -85,22 +127,41 @@ function Title() {
   );
 }
 
-export function LandingPage() {
+export function LandingPage({ actions }: { actions: LandingActions }) {
   return (
     <div className="min-h-screen bg-[#f7f7f4] text-gray-900">
       <nav className="border-b border-gray-200 bg-white">
         <div className="max-w-6xl mx-auto px-6 h-14 flex items-center gap-6 text-sm">
           <span className="font-bold">hedgehog mode</span>
-          <a className="text-gray-600">product</a>
-          <a className="text-gray-600">pricing</a>
-          <a className="text-gray-600">docs</a>
-          <a className={`${chip} ml-auto px-3 py-1`}>log in</a>
-          <a
-            className="border border-transparent rounded-md px-3 py-1 text-white"
-            style={{ backgroundColor: ORANGE }}
+          <Link href="/config" className="text-gray-600 hover:text-gray-900">
+            config
+          </Link>
+          <Link
+            href="/static-rendering"
+            className="text-gray-600 hover:text-gray-900"
           >
-            get started
-          </a>
+            static rendering
+          </Link>
+          <Quip
+            label="pricing"
+            quip="free. the hedgehog bills in pizza."
+            className="text-gray-600 hover:text-gray-900"
+          />
+          {/* Hog wars lifts the game over the page (clicks fire), so these two
+              sit above it: you can always log out or call a ceasefire. */}
+          <Button
+            className={`${chip} ${aboveTheWar} ml-auto px-3 py-1`}
+            onClick={actions.toggleRunning}
+          >
+            {actions.running ? "log out" : "log in"}
+          </Button>
+          <Button
+            className={`${aboveTheWar} border border-transparent rounded-md px-3 py-1 text-white`}
+            style={ORANGE_BG}
+            onClick={actions.toggleHogWars}
+          >
+            {actions.hogWars ? "ceasefire" : "start a war"}
+          </Button>
         </div>
       </nav>
 
@@ -122,16 +183,40 @@ export function LandingPage() {
           the product analytics tool your hedgehog actually wants you to use.
           probably.
         </p>
-        <div className="flex gap-3 mt-8">
-          <button
-            className="border border-transparent rounded-md px-4 py-2 text-sm font-medium text-white"
-            style={{ backgroundColor: ORANGE }}
+        <div className="flex flex-wrap justify-center items-start gap-3 mt-8 max-w-3xl">
+          <Quip
+            label="start for free"
+            quip="i don't know, you're already started. this is the whole product. what did you think this would do?"
+            className={`${primary} max-w-xs`}
+            style={ORANGE_BG}
+          />
+          <Button
+            className={primary}
+            style={ORANGE_BG}
+            onClick={() => actions.spawn(1)}
           >
-            start for free
-          </button>
-          <button className={`${chip} px-4 py-2 text-sm font-medium`}>
+            spawn a hog
+          </Button>
+          <Button
+            className={primary}
+            style={ORANGE_BG}
+            onClick={() => actions.spawn(100)}
+          >
+            spawn 100 hogs
+          </Button>
+          <Button
+            className={primary}
+            style={ORANGE_BG}
+            onClick={actions.spawnEachSkin}
+          >
+            one of each skin
+          </Button>
+          <Button
+            className={`${chip} px-4 py-2 text-sm font-medium`}
+            onClick={actions.talk}
+          >
             talk to a hog
-          </button>
+          </Button>
         </div>
         <div className="flex flex-wrap justify-center gap-2 mt-12 text-xs text-gray-500">
           {CUSTOMERS.map((name) => (

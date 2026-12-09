@@ -98,20 +98,32 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
 
 ### P2: AI v2 (the merge milestone)
 
-- **Perception** (throttled): line of sight with `segmentHitsBox`, the same swept test shots
-  already use (cheaper than `Matter.Query.ray`, and it says where the line is blocked), threats
-  predicted along projectile paths, and a blackboard per bot.
-- **Decisions:** utility-scored behaviours with hysteresis: Wander, Emote, SeekPickup, Engage,
-  Chase, Dodge, Retreat. Personality and difficulty are data.
-- **Navigation:** a platform graph. Nodes are walkable surfaces. Edges are walk, drop, jump and
-  double jump, with reachability computed from the skin's real jump velocity, gravity and air
-  friction. The graph rebuilds when the platform set changes. A\* runs over it, and a path
-  follower turns the plan into intents.
-- **Aim:** a ballistic solver with lead and Gaussian error. Already started in
-  `hogwars/aim.ts`.
-- **Tooling:** an AI debug layer on the `ctrl+d` ×5 renderer (graph, path, scores, threats), and
-  headless sim tests: reach a platform pickup, hit-rate bands, dodge rates.
-- **Bonus:** friendly overlay hogs reuse the nav graph to wander between page elements.
+- [x] **Navigation:** a platform graph. Nodes are walkable surfaces (trimmed where a neighbour
+      is in the way). Edges are walk, drop, drop-through, jump and double jump, with reachability
+      computed from the skin's real jump velocity, gravity and air friction. The graph rebuilds
+      when the platform set changes. Dijkstra runs over it, and a path follower turns the plan
+      into steering and jumps.
+- [x] **Bots take paths:** to pickups, to targets up on other platforms, and when wandering. Level
+      with a target, they hold their weapon's range band and strafe.
+- [x] **Target spreading:** the nearest hog, with each bot already after one counting as extra
+      distance, a bonus for sticking with the current target, and one for revenge.
+- [x] **Bonus:** friendly overlay hogs use the nav graph to wander between page elements.
+- **Tooling:** the AI debug layer on the `ctrl+d` ×5 renderer has the graph and every hog's
+  route; still to come are scores and threats. Headless sim tests cover the follower; still to
+  come are hit-rate bands and dodge rates.
+- No line of sight: shots always pass through platforms.
+
+### Backlog
+
+- **Utility-scored decisions** with hysteresis: Wander, Emote, SeekPickup, Engage, Chase, Dodge,
+  Retreat. Personality and difficulty are data.
+- **Smarter dodging:** threats predicted along projectile paths. Dodge by dropping through a
+  platform or stepping off an edge, not only by jumping.
+- **Aim that scales with difficulty:** lead and Gaussian error per level (`hogwars/aim.ts` has the
+  solver). Today difficulty only sets the bot count.
+- **Edge-aware backing off:** a bot that's too close walks backwards blindly, and off platforms.
+- **Crowd shoving:** hogs headed for the same takeoff point push each other and flicker. Spread
+  the takeoffs, or let them queue.
 
 ### Side quest: a countdown to war
 
@@ -134,7 +146,8 @@ the path follower.
 - **Money rain:** dollar bills flutter down from the top of the screen, sway as they fall, and
   settle on platforms and the ground.
 - **The chase:** every hog drops what it's doing and goes after a bill at twice its normal speed
-  (walking and following paths). Hogs spread out over the bills rather than all chasing the
+  (walking and following paths). The follower steers at a fixed `PATH_SPEED` today, so it needs a
+  speed multiplier, and the nav graph has to know about it (jump reach depends on speed). Hogs spread out over the bills rather than all chasing the
   nearest one, and a hog that touches a bill collects it.
 - **Hype:** the hogs pop speech bubbles. "the hundy!" comes up most, mixed with other excited
   lines in the `interface.ts` voice. They're staggered, so the screen doesn't fill with bubbles

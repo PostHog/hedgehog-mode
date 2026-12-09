@@ -38,6 +38,46 @@ const LEVEL = 60;
 const CHASE_SLACK = 1.15;
 // A pickup there's no way to gets left alone for this long.
 const SKIP_MS = 5000;
+// Each bot already after a hog counts as this much more distance to it, so
+// the fight spreads out instead of piling onto whoever's nearest.
+const CROWD = 250;
+// The hog it's already fighting counts as this much closer, so it doesn't
+// swap targets every rethink.
+const LOYALTY = 150;
+// Whoever just hit it counts as this much closer. A bonus, not an override,
+// or a hog that shoots a lot (you) gets the whole page coming for it.
+const REVENGE = 300;
+
+/**
+ * Who to go after: the nearest hog, counting each bot already after one as
+ * CROWD px further away, the current target LOYALTY px closer, and whoever
+ * just hit it REVENGE px closer.
+ */
+export function pickTarget<T>(
+  candidates: T[],
+  distance: (candidate: T) => number,
+  hunters: Map<T, number>,
+  current?: T,
+  grudge?: T
+): T | undefined {
+  let best: T | undefined;
+  let bestScore = Infinity;
+  for (const candidate of candidates) {
+    const mine = candidate === current;
+    // Not counting ourselves among the current target's hunters.
+    const crowd = (hunters.get(candidate) ?? 0) - (mine ? 1 : 0);
+    const score =
+      distance(candidate) +
+      CROWD * crowd -
+      (mine ? LOYALTY : 0) -
+      (candidate === grudge ? REVENGE : 0);
+    if (score < bestScore) {
+      best = candidate;
+      bestScore = score;
+    }
+  }
+  return best;
+}
 
 type Goal =
   | { kind: "engage" }
@@ -47,8 +87,8 @@ type Goal =
 /**
  * Bot brain. Every frame it moves; every ~150ms it rethinks:
  *
- *   - target: whoever hit it recently, else whoever it's already fighting (if
- *     still close), else the nearest hog;
+ *   - target: the nearest hog nobody else is after, leaning towards whoever
+ *     hit it recently (see pickTarget);
  *   - goal: pizza when hurt, a better weapon when it only has the gun, else
  *     fight, else wander;
  *   - getting anywhere (a pickup, a target up on a platform) is the path
@@ -60,7 +100,8 @@ type Goal =
  * ponytail: no line of sight or utility scoring yet (the rest of P2).
  */
 export class Brain {
-  private target?: HedgehogActor;
+  /** Who it's after. */
+  target?: HedgehogActor;
   private goal: Goal = { kind: "wander" };
   private nextDecisionAt = 0;
   private strafe: -1 | 0 | 1 = 0;
@@ -178,21 +219,14 @@ export class Brain {
         h.rigidBody!.position.y - me.y
       );
 
-    const grudge = session.lastAttacker.get(this.hog);
-    const holdGrudge =
-      grudge &&
-      !grudge.hog.isDead &&
-      now - grudge.at < GRUDGE_MS &&
-      others.includes(grudge.hog);
-    if (holdGrudge) {
-      this.target = grudge.hog;
-    } else if (
-      !this.target ||
-      !others.includes(this.target) ||
-      distance(this.target) > 700
-    ) {
-      this.target = others.sort((a, b) => distance(a) - distance(b))[0];
-    }
+    const hit = session.lastAttacker.get(this.hog);
+    this.target = pickTarget(
+      others,
+      distance,
+      session.hunters(),
+      this.target,
+      hit && now - hit.at < GRUDGE_MS ? hit.hog : undefined
+    );
 
     const weapon = session.weaponOf(this.hog);
     const reachable = (p: Pickup) => (this.skipped.get(p) ?? 0) < now;

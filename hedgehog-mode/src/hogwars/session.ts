@@ -256,6 +256,17 @@ export class HogWars implements GameElement {
     return solidPlatforms(this.game.elements);
   }
 
+  /** How many bots are after each hog. */
+  hunters(): Map<HedgehogActor, number> {
+    const count = new Map<HedgehogActor, number>();
+    this.brains.forEach(({ target }) => {
+      if (target) {
+        count.set(target, (count.get(target) ?? 0) + 1);
+      }
+    });
+    return count;
+  }
+
   nearestPickup(
     hog: HedgehogActor,
     accept: (pickup: Pickup) => boolean,

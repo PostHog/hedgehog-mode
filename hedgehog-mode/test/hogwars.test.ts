@@ -5,6 +5,7 @@ import {
   leadTarget,
   segmentHitsBox,
 } from "../src/hogwars/aim";
+import { pickTarget } from "../src/hogwars/brain";
 import { Scoreboard } from "../src/hogwars/scoreboard";
 
 describe("GameClock", () => {
@@ -79,5 +80,27 @@ describe("Scoreboard", () => {
       { id: "me", name: "you", kills: 1 },
       { id: "bot", name: "the intern", kills: 1 },
     ]);
+  });
+});
+
+describe("pickTarget", () => {
+  const away = { a: 100, b: 200, c: 300 };
+  const distance = (hog: keyof typeof away) => away[hog];
+  const hogs = Object.keys(away) as (keyof typeof away)[];
+
+  it("spreads out rather than everyone piling onto the nearest", () => {
+    expect(pickTarget(hogs, distance, new Map())).toBe("a");
+    expect(pickTarget(hogs, distance, new Map([["a", 2]]))).toBe("b");
+  });
+
+  it("sticks with its target unless another is clearly better", () => {
+    // Already on `b` (alone): `a` is closer, but not by enough.
+    expect(pickTarget(hogs, distance, new Map([["b", 1]]), "b")).toBe("b");
+  });
+
+  it("goes after whoever hit it, unless they've already got company", () => {
+    expect(pickTarget(hogs, distance, new Map(), undefined, "c")).toBe("c");
+    const crowded = new Map([["c", 2]] as const);
+    expect(pickTarget(hogs, distance, crowded, undefined, "c")).toBe("a");
   });
 });

@@ -64,6 +64,13 @@ const cheatSheetMessages: GameUIProps["messages"] = [
   },
   {
     words: [
+      "type",
+      { text: "hundy", style: { color: "green", fontWeight: "bold" } },
+      "and make it rain. finance has been told it's a rounding error",
+    ],
+  },
+  {
+    words: [
       "came here for hogs? type",
       { text: "oink", style: { color: "hotpink", fontWeight: "bold" } },
     ],

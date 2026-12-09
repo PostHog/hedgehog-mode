@@ -19,11 +19,15 @@ export function Flash({
   const ref = useRef<HTMLDivElement>(null);
   const duration = flash.duration ?? DEFAULT_DURATION;
 
-  // Auto-hide.
+  // Auto-hide. On a ref: onDone is a new function every render, and with
+  // several bubbles up that's every time another one appears, which would
+  // restart this one's timer.
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
-    const timer = setTimeout(onDone, duration);
+    const timer = setTimeout(() => done.current(), duration);
     return () => clearTimeout(timer);
-  }, [flash, duration, onDone]);
+  }, [flash, duration]);
 
   // Follow the actor, if one was given.
   useEffect(() => {

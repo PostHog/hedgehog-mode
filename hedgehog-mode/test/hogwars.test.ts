@@ -5,7 +5,7 @@ import {
   leadTarget,
   segmentHitsBox,
 } from "../src/hogwars/aim";
-import { pickTarget } from "../src/hogwars/brain";
+import { pickTarget } from "../src/ai/pick";
 import { Scoreboard } from "../src/hogwars/scoreboard";
 
 describe("GameClock", () => {

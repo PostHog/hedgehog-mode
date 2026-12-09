@@ -67,3 +67,11 @@ export class SyncedPlatform implements GameElement {
     this.rigidBody.isSensor = isOffScreen;
   }
 }
+
+/** Platforms the page currently offers (on screen, solid). */
+export function solidPlatforms(elements: GameElement[]): SyncedPlatform[] {
+  return elements.filter(
+    (el): el is SyncedPlatform =>
+      el instanceof SyncedPlatform && !el.rigidBody.isSensor
+  );
+}

@@ -3,7 +3,6 @@ import gsap from "gsap";
 import { AnimatedSprite, Container, Graphics } from "pixi.js";
 import { Actor } from "../actors/Actor";
 import type { HedgehogActor } from "../actors/Hedgehog";
-import { SyncedPlatform } from "../items/SyncedPlatform";
 import { COLLISIONS } from "../misc/collisions";
 import type { GameElement, UpdateTicker } from "../types";
 import { segmentHitsBox, Vec } from "./aim";
@@ -293,48 +292,6 @@ export function blast(session: HogWars, at: Vec, radius: number): void {
       onComplete: () => g.destroy(),
     });
   }
-}
-
-/**
- * A word that floats up and fades: "+bazooka", "KO". DOM, not pixi `Text`: the
- * engine's renderer doesn't register pixi's text pipes, and the speech bubbles
- * are DOM already.
- */
-export function popText(
-  session: HogWars,
-  at: Vec,
-  text: string,
-  color: number
-): void {
-  const label = document.createElement("div");
-  label.textContent = text;
-  Object.assign(label.style, {
-    position: "fixed",
-    left: `${at.x}px`,
-    top: `${at.y}px`,
-    font: "bold 14px monospace",
-    color: `#${color.toString(16).padStart(6, "0")}`,
-    textShadow: "0 0 2px #000, 0 0 2px #000, 0 0 2px #000",
-    whiteSpace: "nowrap",
-    pointerEvents: "none",
-  });
-  session.game.app.canvas.parentElement?.appendChild(label);
-  gsap.set(label, { xPercent: -50, yPercent: -50 });
-  gsap.to(label, {
-    y: -40,
-    opacity: 0,
-    duration: 1.1,
-    ease: "power1.out",
-    onComplete: () => label.remove(),
-  });
-}
-
-/** Platforms the page currently offers (on screen, solid). */
-export function solidPlatforms(elements: GameElement[]): SyncedPlatform[] {
-  return elements.filter(
-    (el): el is SyncedPlatform =>
-      el instanceof SyncedPlatform && !el.rigidBody.isSensor
-  );
 }
 
 /** Closest distance from a point to a body's bounding box. */

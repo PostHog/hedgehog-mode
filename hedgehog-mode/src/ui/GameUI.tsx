@@ -19,7 +19,8 @@ const WINDOW_MARGIN = 10;
 export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
   const [ui, setUI] = useState<GameUIProps | null>(null);
   const [visible, setVisible] = useState<boolean>(false);
-  const [flash, setFlash] = useState<GameUIFlashProps | null>(null);
+  // One per actor: a new one from the same hog replaces its last.
+  const [flashes, setFlashes] = useState<GameUIFlashProps[]>([]);
   const hogwars = useHogWars(game);
 
   const uiRef = useRef<GameUI>({
@@ -31,7 +32,10 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
       setVisible(false);
     },
     flash: (flash) => {
-      setFlash(flash);
+      setFlashes((all) => [
+        ...all.filter((f) => f.actor !== flash.actor),
+        flash,
+      ]);
     },
     visible,
   });
@@ -205,7 +209,13 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
   return (
     <div className="GameUI">
       <HogWarsHUD game={game} />
-      {flash && <Flash flash={flash} onDone={() => setFlash(null)} />}
+      {flashes.map((flash) => (
+        <Flash
+          key={flash.actor?.options.id ?? "page"}
+          flash={flash}
+          onDone={() => setFlashes((all) => all.filter((f) => f !== flash))}
+        />
+      ))}
       <div
         ref={ref}
         className={`DialogBox ${visible ? "DialogBox--visible" : ""}`}

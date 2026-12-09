@@ -38,6 +38,8 @@ import { GameClock } from "./misc/clock";
 import { Navigator } from "./ai/navigator";
 import { EventBus, GameEvents } from "./misc/events";
 import type { HogWars } from "./hogwars";
+import type { HogWarsStopOptions } from "./hogwars/session";
+import { Hundy } from "./hundy";
 
 // A frame longer than this (a backgrounded tab, a breakpoint) advances game
 // timers by this much, not by the whole gap, so cooldowns and fuses don't all
@@ -97,6 +99,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
   events = new EventBus<GameEvents>();
   nav: Navigator = new Navigator(this);
   hogwars?: HogWars;
+  hundy?: Hundy;
   private destroyed = false; // destroy() has been requested
   // Elements already removed. Makes removeElement idempotent, and lets the
   // update loop skip anything removed earlier in the same frame.
@@ -224,6 +227,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
   }
 
   async startHogWars(): Promise<HogWars | undefined> {
+    this.hundy?.end();
     if (!this.hogwars) {
       const { startHogWars } = await import("./hogwars");
       // The game may have been stopped, or another start won, while it loaded.
@@ -238,14 +242,26 @@ export class HedgeHogMode implements HedgehogModeInterface {
     return this.hogwars;
   }
 
-  stopHogWars(): void {
+  stopHogWars(options?: HogWarsStopOptions): HedgehogActor[] {
     if (!this.hogwars) {
-      return;
+      return [];
     }
-    this.hogwars.stop();
+    const kept = this.hogwars.stop(options);
     this.hogwars = undefined;
     this.ref?.classList.remove("GameContainer--hogwars");
     this.events.emit("hogwars", { active: false, phase: "over" });
+    return kept;
+  }
+
+  startHundy(): void {
+    if (this.hundy) {
+      return;
+    }
+    const kept = this.stopHogWars({
+      words: ["ceasefire. there's money on the floor."],
+      keepBots: true,
+    });
+    this.hundy = new Hundy(this, kept, () => (this.hundy = undefined));
   }
 
   async toggleHogWars(): Promise<void> {

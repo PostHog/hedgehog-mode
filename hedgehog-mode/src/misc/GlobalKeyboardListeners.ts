@@ -41,6 +41,10 @@ export class GlobalKeyboardListeners {
         action: () => void this.game.toggleHogWars(),
       },
       {
+        keys: ["h", "u", "n", "d", "y"],
+        action: () => this.game.startHundy(),
+      },
+      {
         keys: ["s", "p", "a", "w", "n"],
         action: () => spawnHedgehog(),
       },

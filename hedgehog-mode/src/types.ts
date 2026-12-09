@@ -15,6 +15,8 @@ import type { GameClock } from "./misc/clock";
 import type { Navigator } from "./ai/navigator";
 import type { EventBus, GameEvents } from "./misc/events";
 import type { HogWars } from "./hogwars";
+import type { HogWarsStopOptions } from "./hogwars/session";
+import type { Hundy } from "./hundy";
 import type { HogWarsDifficulty } from "./hogwars/difficulty";
 
 export type { HedgehogActor, HedgehogActorOptions };
@@ -102,8 +104,13 @@ export type HedgehogModeInterface = {
   hogwars?: HogWars;
   /** Loads Hog Wars on first use (it's a lazy chunk) and starts a session. */
   startHogWars: () => Promise<HogWars | undefined>;
-  stopHogWars: () => void;
+  /** Ends it. Returns the bots it was asked to keep, if any. */
+  stopHogWars: (options?: HogWarsStopOptions) => HedgehogActor[];
   toggleHogWars: () => Promise<void>;
+  /** The hundy that's raining, if one is. */
+  hundy?: Hundy;
+  /** Make it rain. Ends Hog Wars: everyone's suddenly busy. */
+  startHundy: () => void;
   gameUI?: GameUI;
   stateManager?: GameStateManager;
   destroy: () => void;

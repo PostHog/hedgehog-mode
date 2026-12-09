@@ -21,7 +21,7 @@ const STEP_MS = 1000 / 60;
 // The speed hogs follow paths at, px per step. Jump reach depends on it.
 export const PATH_SPEED = 2.5;
 // Slower than this, a hog steering along a path doesn't turn round.
-const TURN_SPEED = PATH_SPEED / 2;
+const TURN_SPEED = 1.25;
 
 const MOVE_COLORS: Record<MoveKind, number> = {
   walk: 0x9ca3af,
@@ -207,7 +207,7 @@ export function motionOf(
   return {
     width: max.x - min.x,
     height: max.y - min.y,
-    speed: PATH_SPEED,
+    speed: PATH_SPEED * hog.ai.pace,
     jumpVelocity: hog.skinDefinition.jumpVelocity,
     maxJumps: Math.min(2, hog.skinDefinition.maxJumps),
     gravity: gravity.y * gravity.scale * STEP_MS * STEP_MS,

@@ -1,6 +1,7 @@
 import type { HedgehogActor } from "../actors/Hedgehog";
 import { surfaceBelow } from "../ai/nav";
 import { hitbox } from "../ai/navigator";
+import { pickTarget } from "../ai/pick";
 import type { UpdateTicker } from "../types";
 import { gaussian, leadTarget, Vec } from "./aim";
 import type { Pickup } from "./pickups";
@@ -38,47 +39,6 @@ const LEVEL = 60;
 const CHASE_SLACK = 1.15;
 // A pickup there's no way to gets left alone for this long.
 const SKIP_MS = 5000;
-// Each bot already after a hog counts as this much more distance to it, so
-// the fight spreads out instead of piling onto whoever's nearest.
-const CROWD = 250;
-// The hog it's already fighting counts as this much closer, so it doesn't
-// swap targets every rethink.
-const LOYALTY = 150;
-// Whoever just hit it counts as this much closer. A bonus, not an override,
-// or a hog that shoots a lot (you) gets the whole page coming for it.
-const REVENGE = 300;
-
-/**
- * Who to go after: the nearest hog, counting each bot already after one as
- * CROWD px further away, the current target LOYALTY px closer, and whoever
- * just hit it REVENGE px closer.
- */
-export function pickTarget<T>(
-  candidates: T[],
-  distance: (candidate: T) => number,
-  hunters: Map<T, number>,
-  current?: T,
-  grudge?: T
-): T | undefined {
-  let best: T | undefined;
-  let bestScore = Infinity;
-  for (const candidate of candidates) {
-    const mine = candidate === current;
-    // Not counting ourselves among the current target's hunters.
-    const crowd = (hunters.get(candidate) ?? 0) - (mine ? 1 : 0);
-    const score =
-      distance(candidate) +
-      CROWD * crowd -
-      (mine ? LOYALTY : 0) -
-      (candidate === grudge ? REVENGE : 0);
-    if (score < bestScore) {
-      best = candidate;
-      bestScore = score;
-    }
-  }
-  return best;
-}
-
 type Goal =
   | { kind: "engage" }
   | { kind: "pickup"; pickup: Pickup }

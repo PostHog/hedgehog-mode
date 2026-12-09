@@ -137,25 +137,25 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
       `countdown` with the seconds left, `fighting`, and `over`. Pages react with
       `game.events.on("hogwars", …)`.
 
-### Side quest: the `hundy` cheat (after P2)
+### Side quest: the `hundy` cheat
 
-It rains money. Needs P2's navigation, because the hogs chase the money with
-the path follower.
+It rains money. The hogs chase it with P2's path follower.
 
-- **Trigger:** typing `hundy`.
-- **Money rain:** dollar bills flutter down from the top of the screen, sway as they fall, and
-  settle on platforms and the ground.
-- **The chase:** every hog drops what it's doing and goes after a bill at twice its normal speed
-  (walking and following paths). The follower steers at a fixed `PATH_SPEED` today, so it needs a
-  speed multiplier, and the nav graph has to know about it (jump reach depends on speed). Hogs spread out over the bills rather than all chasing the
-  nearest one, and a hog that touches a bill collects it.
-- **Hype:** the hogs pop speech bubbles. "the hundy!" comes up most, mixed with other excited
-  lines in the `interface.ts` voice. They're staggered, so the screen doesn't fill with bubbles
-  all at once.
-- **The end:** when every bill is collected, or after a sensible time limit (about 20s), when
-  any bills left over fade out. Then the hogs go back to whatever they were doing.
-- **During hog wars:** `hundy` ends the fight. The hogs get distracted, drop their weapons and
-  go after the money. It's a ceasefire with its own announcement.
+- [x] **Trigger:** typing `hundy` (it's on the cheat sheet), or `game.startHundy()`.
+- [x] **Money rain:** six bills per hog (30 to 120) flutter down from the top of the screen over
+      4s, swaying and flipping as they fall. They settle on platforms and the ground, ride along
+      when the page scrolls, and fall again if their platform goes.
+- [x] **The chase:** every hog not driven by a person drops what it's doing and follows paths to a
+      bill at twice the speed (the AI's `pace`, which the nav graph knows about: jump reach depends
+      on speed). They spread out over the bills with the same scoring bots pick targets with, and a
+      hog that touches a bill grabs it ("+$100").
+- [x] **Hype:** speech bubbles, several at once now (one per hog). "the hundy!" comes up most,
+      mixed with other excited lines. A new one about every 0.7s, at most four up at a time.
+- [x] **The end:** when every bill is grabbed, or 20s in, when any left over fade out. Then the
+      hogs go back to whatever they were doing, and one of them says so.
+- [x] **During hog wars:** `hundy` ends the fight with its own announcement ("ceasefire. there's
+      money on the floor."). The bots stay, unarmed, for the money, and wave goodbye after it.
+      Starting hog wars mid-hundy ends the hundy.
 
 ### P3: the arena (full-screen game)
 

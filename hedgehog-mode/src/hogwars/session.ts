@@ -14,19 +14,25 @@ import type {
   UpdateTicker,
 } from "../types";
 import type { HogWarsStatus } from "../misc/events";
+import type { GameUIFlashProps } from "../types";
+
+export type HogWarsStopOptions = {
+  words?: GameUIFlashProps["words"];
+  keepBots?: boolean;
+};
 import type { Vec } from "./aim";
 import { HOG_WARS_DIFFICULTIES, HogWarsDifficulty } from "./difficulty";
 import { Brain, SKILLS } from "./brain";
+import { popText } from "../misc/popText";
+import { solidPlatforms } from "../items/SyncedPlatform";
 import { Pickup, PickupKind } from "./pickups";
 import {
   blast,
   distanceToBounds,
   muzzleFlash,
   Grenade,
-  popText,
   Projectile,
   Shot,
-  solidPlatforms,
   STEP_MS,
 } from "./projectiles";
 import { Scoreboard, ScoreLine } from "./scoreboard";
@@ -373,10 +379,10 @@ export class HogWars implements GameElement {
         return false;
       }
       hog.health = Math.min(this.maxHealthOf(hog), hog.health + PIZZA_HEALS);
-      popText(this, at, "+pizza", 0x7ed957);
+      popText(this.game, at, "+pizza", 0x7ed957);
     } else {
       this.equip(hog, pickup.kind);
-      popText(this, at, `+${pickup.kind}`, 0xf9bd2b);
+      popText(this.game, at, `+${pickup.kind}`, 0xf9bd2b);
     }
     this.changed();
     return true;
@@ -413,9 +419,14 @@ export class HogWars implements GameElement {
     }
   }
 
-  stop(): void {
+  /**
+   * End it. `words` is the announcement; with `keepBots` the bots stay on as
+   * ordinary hogs (the hundy wants them) and come back from this, else they
+   * wave goodbye.
+   */
+  stop({ words, keepBots }: HogWarsStopOptions = {}): HedgehogActor[] {
     if (this.stopped) {
-      return;
+      return [];
     }
     this.stopped = true;
     this.teardown.forEach((fn) => fn());
@@ -435,7 +446,15 @@ export class HogWars implements GameElement {
       hog.health = HEDGEHOG_MAX_HEALTH;
       hog.ai.enable(hog.options.ai_enabled ?? true);
     }
-    this.bots.forEach((bot) => this.dismiss(bot));
+    const kept: HedgehogActor[] = [];
+    for (const bot of this.bots) {
+      if (keepBots && !bot.isDead) {
+        bot.health = HEDGEHOG_MAX_HEALTH;
+        kept.push(bot);
+      } else {
+        this.dismiss(bot);
+      }
+    }
     [...this.projectiles, ...this.pickups].forEach((el) =>
       this.game.removeElement(el)
     );
@@ -446,8 +465,9 @@ export class HogWars implements GameElement {
     this.game.removeElement(this);
     this.game.gameUI?.flash({
       actor: this.game.getPlayableHedgehog(),
-      words: ["ceasefire. nobody tell HR."],
+      words: words ?? ["ceasefire. nobody tell HR."],
     });
+    return kept;
   }
 
   // --- Internals ---
@@ -555,7 +575,7 @@ export class HogWars implements GameElement {
 
   private knockOut(hog: HedgehogActor, killer?: HedgehogActor): void {
     const at = { ...hog.rigidBody!.position };
-    popText(this, { x: at.x, y: at.y - 30 }, "KO", 0xff4040);
+    popText(this.game, { x: at.x, y: at.y - 30 }, "KO", 0xff4040);
     if (hog.options.player) {
       const by = killer && killer !== hog ? this.names.get(killer) : "yourself";
       this.game.gameUI?.flash({

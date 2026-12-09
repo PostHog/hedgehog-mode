@@ -1092,6 +1092,9 @@ export class HedgehogActor extends Actor {
   }
 
   beforeUnload(): void {
+    // Off the stage isn't stopped: a death animation would still finish, and
+    // its onComplete would spawn a ghost and revive a hog that's gone.
+    this.sprite?.stop();
     this.cancelRampage?.();
     this.cancelFire?.();
     this.cancelRevive?.();

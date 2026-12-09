@@ -10,6 +10,7 @@ vi.mock("pixi.js/unsafe-eval", () => {
 
 import { HedgehogActor } from "../src/actors/Hedgehog";
 import { HedgeHogMode } from "../src/hedgehog-mode";
+import { GameClock } from "../src/misc/clock";
 
 // Mirrors the Pixi v8 behavior this library has to defend against:
 // Application.destroy() throws when called before init() resolves
@@ -104,7 +105,12 @@ describe("HedgeHogMode lifecycle", () => {
     const game = Object.create(HedgeHogMode.prototype) as HedgeHogMode;
     const first = { beforeUnload: vi.fn() };
     const second = { beforeUnload: vi.fn() };
-    Object.assign(game, { elements: [first, second], runner: Runner.create() });
+    Object.assign(game, {
+      elements: [first, second],
+      runner: Runner.create(),
+      clock: new GameClock(),
+      removedElements: new WeakSet(),
+    });
 
     game.destroy();
 

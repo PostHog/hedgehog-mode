@@ -9,7 +9,7 @@ describe("resolveControlKey", () => {
   it("resolves physical keys to controls", () => {
     expect(resolveControlKey(event("KeyA", "a"))).toBe("left");
     expect(resolveControlKey(event("ArrowRight", "ArrowRight"))).toBe("right");
-    expect(resolveControlKey(event("Space", " "))).toBe("up");
+    expect(resolveControlKey(event("Space", " "))).toBe("space");
     expect(resolveControlKey(event("KeyS", "s"))).toBe("down");
     expect(resolveControlKey(event("ShiftRight", "Shift"))).toBe("shift");
     expect(resolveControlKey(event("AltLeft", "Alt"))).toBe("alt");

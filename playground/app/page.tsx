@@ -70,6 +70,7 @@ export default function Home() {
             Spawn 100 hedgehogs
           </Button>
           <Button onClick={spawnEachSkin}>Spawn one of each skin</Button>
+          <Button onClick={() => void game?.toggleHogWars()}>Hog wars</Button>
 
           <Button onClick={() => (running ? stop() : setRunning(true))}>
             {running ? "Stop game" : "Start game"}

@@ -16,6 +16,7 @@ export type ControlKey =
   | "down"
   | "shift"
   | "alt"
+  | "space"
   | "f";
 
 const CODE_MAPPING: Record<string, ControlKey> = {
@@ -25,7 +26,7 @@ const CODE_MAPPING: Record<string, ControlKey> = {
   KeyD: "right",
   ArrowUp: "up",
   KeyW: "up",
-  Space: "up",
+  Space: "space",
   ArrowDown: "down",
   KeyS: "down",
   ShiftLeft: "shift",
@@ -44,7 +45,7 @@ const KEY_MAPPING: Record<string, ControlKey> = {
   d: "right",
   arrowup: "up",
   w: "up",
-  " ": "up",
+  " ": "space",
   arrowdown: "down",
   s: "down",
   shift: "shift",

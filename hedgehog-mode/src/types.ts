@@ -11,6 +11,9 @@ import {
 import type { GameStateManager } from "./state";
 import { HedgehogGhostActor } from "./actors/Ghost";
 import { Accessory } from "./items/Accessory";
+import type { GameClock } from "./misc/clock";
+import type { EventBus, GameEvents } from "./misc/events";
+import type { HogWars } from "./hogwars";
 
 export type { HedgehogActor, HedgehogActorOptions };
 
@@ -84,6 +87,15 @@ export type HedgehogModeInterface = {
   removeElement: (element: GameElement) => void;
   log: (...args: unknown[]) => void;
   setSpeed: (speed: number) => void;
+  /** Game time: pauses with `setSpeed(0)`. Use it for gameplay timers. */
+  clock: GameClock;
+  events: EventBus<GameEvents>;
+  /** The running Hog Wars session, if there is one. */
+  hogwars?: HogWars;
+  /** Loads Hog Wars on first use (it's a lazy chunk) and starts a session. */
+  startHogWars: () => Promise<HogWars | undefined>;
+  stopHogWars: () => void;
+  toggleHogWars: () => Promise<void>;
   gameUI?: GameUI;
   stateManager?: GameStateManager;
   destroy: () => void;

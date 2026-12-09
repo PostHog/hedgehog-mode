@@ -6383,9 +6383,163 @@
 	"trimmed": false,
 	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
 	"sourceSize": {"w":80,"h":80}
+},
+"pizza/tile000.png":
+{
+	"frame": {"x":1920,"y":1863,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"pizza/tile001.png":
+{
+	"frame": {"x":0,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"pizza/tile002.png":
+{
+	"frame": {"x":80,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"pizza/tile003.png":
+{
+	"frame": {"x":160,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"pizza/tile004.png":
+{
+	"frame": {"x":240,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"pizza/tile005.png":
+{
+	"frame": {"x":320,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"pizza/tile006.png":
+{
+	"frame": {"x":400,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"pizza/tile007.png":
+{
+	"frame": {"x":480,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"weapons/bazooka-held.png":
+{
+	"frame": {"x":560,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"weapons/bazooka.png":
+{
+	"frame": {"x":640,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"weapons/grenade-held.png":
+{
+	"frame": {"x":720,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"weapons/grenade.png":
+{
+	"frame": {"x":800,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"weapons/gun-held.png":
+{
+	"frame": {"x":880,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"weapons/gun.png":
+{
+	"frame": {"x":960,"y":1943,"w":80,"h":80},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":80,"h":80},
+	"sourceSize": {"w":80,"h":80}
+},
+"projectiles/missile/tile000.png":
+{
+	"frame": {"x":1040,"y":1943,"w":78,"h":24},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":78,"h":24},
+	"sourceSize": {"w":78,"h":24}
+},
+"projectiles/missile/tile001.png":
+{
+	"frame": {"x":1118,"y":1943,"w":78,"h":24},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":78,"h":24},
+	"sourceSize": {"w":78,"h":24}
+},
+"projectiles/missile/tile002.png":
+{
+	"frame": {"x":1196,"y":1943,"w":78,"h":24},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":78,"h":24},
+	"sourceSize": {"w":78,"h":24}
+},
+"projectiles/missile/tile003.png":
+{
+	"frame": {"x":1274,"y":1943,"w":78,"h":24},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":78,"h":24},
+	"sourceSize": {"w":78,"h":24}
+},
+"projectiles/missile/tile004.png":
+{
+	"frame": {"x":1352,"y":1943,"w":78,"h":24},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":78,"h":24},
+	"sourceSize": {"w":78,"h":24}
 }},
 "animations": {
 	"overlays/fire/tile": ["overlays/fire/tile000.png","overlays/fire/tile001.png","overlays/fire/tile002.png","overlays/fire/tile003.png","overlays/fire/tile004.png","overlays/fire/tile005.png","overlays/fire/tile006.png","overlays/fire/tile007.png","overlays/fire/tile008.png","overlays/fire/tile009.png","overlays/fire/tile010.png","overlays/fire/tile011.png","overlays/fire/tile012.png","overlays/fire/tile013.png"],
+	"pizza/tile": ["pizza/tile000.png","pizza/tile001.png","pizza/tile002.png","pizza/tile003.png","pizza/tile004.png","pizza/tile005.png","pizza/tile006.png","pizza/tile007.png"],
+	"projectiles/missile/tile": ["projectiles/missile/tile000.png","projectiles/missile/tile001.png","projectiles/missile/tile002.png","projectiles/missile/tile003.png","projectiles/missile/tile004.png"],
 	"props/earth/tile": ["props/earth/tile000.png","props/earth/tile001.png","props/earth/tile002.png","props/earth/tile003.png","props/earth/tile004.png","props/earth/tile005.png","props/earth/tile006.png","props/earth/tile007.png"],
 	"skins/default/action/tile": ["skins/default/action/tile000.png","skins/default/action/tile001.png","skins/default/action/tile002.png","skins/default/action/tile003.png","skins/default/action/tile004.png","skins/default/action/tile005.png","skins/default/action/tile006.png","skins/default/action/tile007.png","skins/default/action/tile008.png","skins/default/action/tile009.png","skins/default/action/tile010.png","skins/default/action/tile011.png","skins/default/action/tile012.png","skins/default/action/tile013.png","skins/default/action/tile014.png","skins/default/action/tile015.png"],
 	"skins/default/death/tile": ["skins/default/death/tile000.png","skins/default/death/tile001.png","skins/default/death/tile002.png","skins/default/death/tile003.png","skins/default/death/tile004.png","skins/default/death/tile005.png","skins/default/death/tile006.png","skins/default/death/tile007.png","skins/default/death/tile008.png","skins/default/death/tile009.png","skins/default/death/tile010.png","skins/default/death/tile011.png","skins/default/death/tile012.png","skins/default/death/tile013.png","skins/default/death/tile014.png","skins/default/death/tile015.png","skins/default/death/tile016.png","skins/default/death/tile017.png","skins/default/death/tile018.png","skins/default/death/tile019.png","skins/default/death/tile020.png"],
@@ -6423,7 +6577,7 @@
 	"version": "1.1",
 	"image": "sprites.png",
 	"format": "RGBA8888",
-	"size": {"w":2000,"h":1943},
+	"size": {"w":2000,"h":2023},
 	"scale": "1",
 	"smartupdate": "$TexturePacker:SmartUpdate:eaf580dc95d1dee3bff0f7f346f23dd7:80ac418b0a7cda1be46867d2d5737449:1eabdf11f75e3a4fe3147baf7b5be24b$"
 }

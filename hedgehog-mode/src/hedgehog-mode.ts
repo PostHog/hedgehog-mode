@@ -34,6 +34,14 @@ import { uniqueId } from "./misc/utils";
 import { HedgehogGhostActor } from "./actors/Ghost";
 import { Accessory } from "./items/Accessory";
 import { guardMissingUniforms } from "./misc/uniformSync";
+import { GameClock } from "./misc/clock";
+import { EventBus, GameEvents } from "./misc/events";
+import type { HogWars } from "./hogwars";
+
+// A frame longer than this (a backgrounded tab, a breakpoint) advances game
+// timers by this much, not by the whole gap, so cooldowns and fuses don't all
+// go off at once when you come back.
+const MAX_CLOCK_STEP_MS = 100;
 
 const uniformGroupSystem = GlUniformGroupSystem.prototype as unknown as {
   _generateUniformsSync: Parameters<typeof guardMissingUniforms>[0];
@@ -84,7 +92,16 @@ export class HedgeHogMode implements HedgehogModeInterface {
   gameUI!: GameUI;
   stateManager?: GameStateManager;
   syncPlatformsInterval?: NodeJS.Timeout;
+  clock = new GameClock();
+  events = new EventBus<GameEvents>();
+  hogwars?: HogWars;
   private destroyed = false; // destroy() has been requested
+  // Elements already removed. Makes removeElement idempotent, and lets the
+  // update loop skip anything removed earlier in the same frame.
+  private removedElements = new WeakSet<GameElement>();
+  // Collision dispatch cache. Bodies get replaced (setScale rebuilds them), so a
+  // hit is only trusted while the element still owns that body; a miss scans.
+  private elementByBody = new WeakMap<Matter.Body, GameElement>();
 
   constructor(public options: HedgehogModeConfig) {
     this.spritesManager = new SpritesManager(options);
@@ -100,6 +117,8 @@ export class HedgeHogMode implements HedgehogModeInterface {
       return;
     }
     this.destroyed = true;
+    this.stopHogWars();
+    this.clock.clear();
     if (this.syncPlatformsInterval) {
       clearInterval(this.syncPlatformsInterval);
     }
@@ -202,6 +221,36 @@ export class HedgeHogMode implements HedgehogModeInterface {
     return el;
   }
 
+  async startHogWars(): Promise<HogWars | undefined> {
+    if (!this.hogwars) {
+      const { startHogWars } = await import("./hogwars");
+      // The game may have been stopped, or another start won, while it loaded.
+      if (this.destroyed || this.hogwars) {
+        return this.hogwars;
+      }
+      this.hogwars = startHogWars(this);
+      this.events.emit("hogwars", { active: true });
+    }
+    return this.hogwars;
+  }
+
+  stopHogWars(): void {
+    if (!this.hogwars) {
+      return;
+    }
+    this.hogwars.stop();
+    this.hogwars = undefined;
+    this.events.emit("hogwars", { active: false });
+  }
+
+  async toggleHogWars(): Promise<void> {
+    if (this.hogwars) {
+      this.stopHogWars();
+    } else {
+      await this.startHogWars();
+    }
+  }
+
   getPlayableHedgehog(): HedgehogActor | undefined {
     return this.elements.find(
       (element) => element instanceof HedgehogActor && element.options.player
@@ -254,10 +303,15 @@ export class HedgeHogMode implements HedgehogModeInterface {
         (currentTime - this.lastTime) * this.engine.timing.timeScale;
       this.totalElapsedTime += deltaMS / 1000;
       gsap.updateRoot(this.totalElapsedTime);
+      this.clock.tick(Math.min(deltaMS, MAX_CLOCK_STEP_MS));
 
       // Update all game elements
       let shouldHavePointerEvents = false;
       for (const el of this.elements) {
+        // Removed earlier this frame (`elements` was swapped, not this array).
+        if (this.removedElements.has(el)) {
+          continue;
+        }
         el.update({ deltaMS, deltaTime: deltaMS / 1000 });
 
         if (
@@ -403,7 +457,15 @@ export class HedgeHogMode implements HedgehogModeInterface {
   }
 
   private findElementWithRigidBody(rb: Matter.Body) {
-    return this.elements.find((element) => element.rigidBody === rb);
+    const cached = this.elementByBody.get(rb);
+    if (cached?.rigidBody === rb && !this.removedElements.has(cached)) {
+      return cached;
+    }
+    const element = this.elements.find((element) => element.rigidBody === rb);
+    if (element) {
+      this.elementByBody.set(rb, element);
+    }
+    return element;
   }
 
   setSpeed(speed: number) {
@@ -412,6 +474,10 @@ export class HedgeHogMode implements HedgehogModeInterface {
   }
 
   removeElement(element: GameElement): void {
+    if (this.removedElements.has(element)) {
+      return;
+    }
+    this.removedElements.add(element);
     element.beforeUnload?.();
     if (element.rigidBody) {
       Matter.Composite.remove(this.engine.world, element.rigidBody);

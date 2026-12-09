@@ -1,0 +1,169 @@
+# Hog Wars spec
+
+The hedgehog gets a gun. This is the plan for rebuilding Hog Wars (the May 2025 hackathon
+game on the `the-game` branch) on top of `main`. The aim is to keep plain hedgehog mode
+working exactly as it does now, with everything Hog Wars adds on top.
+
+## Why rebuild instead of merging `the-game`
+
+`the-game` is a fork of hedgehog mode, not a mode built on top of it:
+
+- It replaces the overlay UI, customization, state persistence and platform sync.
+- It deletes the tests.
+- `main` has moved 51 commits since. A test merge conflicts in 31 files, including the
+  sprite atlas.
+- It has real bugs: pause doesn't pause, projectiles overwrite Matter body ids, listeners
+  leak, armless sprites never load, and restart never resets.
+
+Meanwhile `main` already has most of the parts a combat game needs:
+
+- health, damage, and death into a ghost
+- the `f`-key ability interface (hogzilla's fireball is already a projectile)
+- a held-prop system that follows the body frame by frame (flags)
+- DOM-synced platforms
+- `ShovedElement` for knocking page elements around
+- the `chaos` horde
+- CSP-safe rendering
+
+We keep `the-game`'s art, sounds, copy and a few ideas. We drop its code.
+
+## Decisions
+
+| Topic                   | Decision                                                                                                                                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Overlay input           | Keyboard first. Space fires while armed (w/↑ jump; `f` also fires; space stops scrolling the page while you hold a weapon), and aim assist picks the nearest enemy in a cone in front of the hog. Click-to-shoot waits until there's an overlay that can safely capture the pointer. |
+| Who fights              | Everyone against everyone. The HUD shows a **you vs everyone else** tally: your knockouts against the times you've been knocked out. A short leaderboard sits under it.                                                                                                              |
+| Respawns                | In Hog Wars a knocked-out hog drops back in after a few seconds as the same actor, keeping its outfit. That keeps saved friends and the player intact. Outside Hog Wars, death works as it always has.                                                                               |
+| Arena (P3)              | Single screen for v1. No camera, so Matter and Pixi stay in screen space.                                                                                                                                                                                                            |
+| Weapon art              | Floating weapon, no armless bodies. `the-game`'s `-held` sprites already include a paw gripping the weapon and are drawn in the hog's 80px frame. Laid over the normal body, they read well on every skin.                                                                           |
+| Packaging               | One package. Hog Wars is a lazy `import()` chunk, so overlay users who never fight don't pay for it. esbuild (the extension) inlines it.                                                                                                                                             |
+| Physics                 | Keep Matter.js.                                                                                                                                                                                                                                                                      |
+| Existing PRs (#34, #69) | Not part of this work.                                                                                                                                                                                                                                                               |
+
+## Phases
+
+Each phase can merge to `main` on its own. **The merge milestone is the end of P2.**
+
+### P0: engine groundwork (no visible change)
+
+- [x] `GameClock`: `after` / `every`, advanced by the scaled frame delta. `setSpeed(0)`
+      freezes gameplay timers, and `slow` / `fast` scale them. Migrated: AI decisions, fire,
+      rampage, flame and accessory fades, and the `f` auto-fire.
+- [x] A typed event bus (`game.events`) with `damage`, `death` and `hogwars` (start/stop). No `pickup` event yet: nothing listens
+      for one.
+- [x] Collision dispatch looks elements up through a cached `WeakMap`, not a scan per pair.
+- [x] Removal is idempotent: a second `removeElement` is a no-op. Removed elements are skipped
+      for the rest of the frame.
+- Deferred until something needs it:
+  - an input-intent struct (P2, for the path follower)
+  - fixed render layers (P3, for the arena background)
+  - `game.bounds` (P3)
+
+### P1: Hog Wars in the browser ("chaos with guns")
+
+- [x] **Toggles:** the `hogwars` cheat, `game.startHogWars()` / `stopHogWars()`, a dialog
+      button and a playground button. The module is a lazy chunk.
+- [x] **Weapons registry (`hogwars/weapons.ts`):**
+  - gun: a fast bullet, infinite ammo, everyone's default
+  - bazooka: a rocket with splash damage
+  - grenade: a bouncing pineapple on a fuse
+- [x] **Held-weapon rendering.** It follows the body's per-frame offsets like the flag does, and
+      tilts toward the aim within a clamp.
+- [x] **Projectiles.**
+  - Bullets and rockets are kinematic, with swept ray hits, so there's no tunnelling and no
+    body id juggling.
+  - Grenades are Matter bodies, so they bounce.
+- [x] **Explosions.** Radial damage with falloff, knockback, a burst of fire, and nearby DOM
+      platforms get shoved off the page.
+- [x] **Health and damage.** Attributed damage, hit flash, knockback, a health bar over each
+      combatant, and KO into respawn.
+- [x] **Pickups.**
+  - Weapons and pizza spawn on top of visible DOM platforms, or on the ground, and ride along
+    with the page as it scrolls.
+  - They expire after a while, and when their platform scrolls away.
+- [x] **Aim assist.** Nearest enemy in a ±35° cone. Lobbed weapons use a ballistic solve, and
+      targets are led.
+- [x] **Bots (brain v0).**
+  - Pick a target, keep a weapon-appropriate range, and seek pickups (with the "stand under
+    it and jump" trick).
+  - Jump when stuck or when a shot is incoming. Aim error scales with difficulty.
+- [x] **HUD.** You vs everyone tally (your KOs vs times you got KO'd), top-3 leaderboard, a
+      health bar, current weapon and ammo (as text: the 80px weapon frames are unreadable as
+      icons), and a ceasefire button.
+- [x] **Input.** Space fires while you're armed and stops scrolling the page while it does; w/↑
+      jump; `f` also fires. Unarmed, space jumps as before. The `fff` cheat is off during a fight.
+
+### P2: AI v2 (the merge milestone)
+
+- **Perception** (throttled): line of sight via `Matter.Query.ray`, threats predicted along
+  projectile paths, and a blackboard per bot.
+- **Decisions:** utility-scored behaviours with hysteresis: Wander, Emote, SeekPickup, Engage,
+  Chase, Dodge, Retreat. Personality and difficulty are data.
+- **Navigation:** a platform graph. Nodes are walkable surfaces. Edges are walk, drop, jump and
+  double jump, with reachability computed from the skin's real jump velocity, gravity and air
+  friction. The graph rebuilds when the platform set changes. A\* runs over it, and a path
+  follower turns the plan into intents.
+- **Aim:** a ballistic solver with lead and Gaussian error. Already started in
+  `hogwars/aim.ts`.
+- **Tooling:** an AI debug layer on the `ctrl+d` ×5 renderer (graph, path, scores, threats), and
+  headless sim tests: reach a platform pickup, hit-rate bands, dodge rates.
+- **Bonus:** friendly overlay hogs reuse the nav graph to wander between page elements.
+
+### P3: the arena (full-screen game)
+
+- A lazy arena entry point.
+- **Terrain:** a seeded heightfield, collision built from segment bodies, and craters erased
+  into a `RenderTexture` with only the touched segments rebuilt.
+- **Floating platforms** move on the clock and carry whatever is riding them.
+- **Waves** with a clean reset.
+- **Screens:** start, pause and game over, using `the-game`'s pixel UI art.
+- **Audio:** a small WebAudio player with assets compressed and loaded from `assetsUrl`. The
+  font is bundled, not loaded from Google.
+- An e2e CSP route for the arena.
+
+### P4: mods
+
+Extract a mod API from the seams above. Monsoon's needs are the spec:
+
+- lifecycle
+- typed world queries
+- status effects
+- `level.carve`
+- clock timers
+- events
+- cheat registration
+- HUD slots
+- namespaced settings
+- render layers
+
+Port Monsoon and Punch as acceptance tests. Monsoon has to run with zero special cases in the
+engine.
+
+## Weapons (P1 tuning)
+
+Velocities are in px per 60Hz step, which is what Matter uses. Gravity is `y: 2`, so about
+0.56 px per step².
+
+| Weapon  | Fires       | Speed | Gravity | Damage | Splash | Cooldown | Ammo |
+| ------- | ----------- | ----- | ------- | ------ | ------ | -------- | ---- |
+| gun     | bullet      | 24    | 0       | 8      | none   | 180ms    | ∞    |
+| bazooka | rocket      | 13    | 0       | 45     | 90px   | 900ms    | 6    |
+| grenade | thrown body | 15    | yes     | 55     | 110px  | 650ms    | 5    |
+
+Each pickup gives its full ammo. When the ammo runs out, the hog drops back to the gun. Pizza
+restores 40 health. Health is 100.
+
+## Art and sound to take from `the-game`
+
+**Imported now:**
+
+- `weapons/{gun,bazooka,grenade}` and their `-held` versions
+- `projectiles/missile` (5 frames)
+- `pizza` (8 frames)
+
+**Later (P3):**
+
+- the `ui/*` kit
+- the `shock` animation
+- sounds, compressed: pew, oof, hit, pain, explosion, weapon_switch, die, gameover, the catch
+  phrases, and `timeattack.mp3`

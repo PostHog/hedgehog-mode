@@ -1,0 +1,71 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { HedgeHogMode } from "../../hedgehog-mode";
+import type { HogWars } from "../../hogwars";
+import { Button } from "./Button";
+
+/** The running Hog Wars session, if any. Type-only import: no chunk pulled in. */
+export function useHogWars(game: HedgeHogMode): HogWars | undefined {
+  const [session, setSession] = useState(game.hogwars);
+  useEffect(
+    () => game.events.on("hogwars", () => setSession(game.hogwars)),
+    [game]
+  );
+  return session;
+}
+
+export function HogWarsHUD({ game }: { game: HedgeHogMode }) {
+  const session = useHogWars(game);
+  return session ? <Scoreboard game={game} session={session} /> : null;
+}
+
+function Scoreboard({
+  game,
+  session,
+}: {
+  game: HedgeHogMode;
+  session: HogWars;
+}) {
+  const s = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const health = s.health / s.maxHealth;
+
+  return (
+    <div className="HogWarsHUD">
+      <div className="HogWarsHUD__tally">
+        <span>you {s.you}</span>
+        <span className="HogWarsHUD__vs">vs</span>
+        <span>everyone else {s.them}</span>
+      </div>
+      <div className="HogWarsHUD__row">
+        <div className="HogWarsHUD__health">
+          <div
+            className="HogWarsHUD__healthFill"
+            style={{
+              width: `${health * 100}%`,
+              background:
+                health > 0.6 ? "#7ed957" : health > 0.3 ? "#f9bd2b" : "#ff4040",
+            }}
+          />
+        </div>
+        {s.knockedOut ? (
+          <span>KO</span>
+        ) : (
+          s.weapon && (
+            <span>
+              {s.weapon} {s.ammo ?? "∞"}
+            </span>
+          )
+        )}
+      </div>
+      {s.leaderboard.length > 0 && (
+        <ol className="HogWarsHUD__leaders">
+          {s.leaderboard.map((line) => (
+            <li key={line.id}>
+              {line.name} <b>{line.kills}</b>
+            </li>
+          ))}
+        </ol>
+      )}
+      <Button onClick={() => game.stopHogWars()}>Ceasefire</Button>
+    </div>
+  );
+}

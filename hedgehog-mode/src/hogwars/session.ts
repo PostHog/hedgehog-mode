@@ -1,0 +1,592 @@
+import { Graphics } from "pixi.js";
+import { HEDGEHOG_MAX_HEALTH, HedgehogActor } from "../actors/Hedgehog";
+import {
+  getRandomAccessoryCombo,
+  HedgehogActorColorOptions,
+  HedgehogActorSkinOption,
+} from "../actors/hedgehog/config";
+import { FlameActor } from "../items/Flame";
+import { ShovedElement } from "../items/ShovedElement";
+import { sample, uniqueId } from "../misc/utils";
+import type {
+  GameElement,
+  HedgehogModeInterface,
+  UpdateTicker,
+} from "../types";
+import { leadTarget, pickAimTarget, Vec } from "./aim";
+import { Brain, SKILLS } from "./brain";
+import { Pickup, PickupKind } from "./pickups";
+import {
+  blast,
+  distanceToBounds,
+  Grenade,
+  popText,
+  Projectile,
+  Shot,
+  solidPlatforms,
+  STEP_MS,
+} from "./projectiles";
+import { Scoreboard, ScoreLine } from "./scoreboard";
+import { Weapon, WEAPONS, WeaponKind } from "./weapons";
+
+const BOTS = 5;
+const RESPAWN_MS = 3000;
+const PICKUP_EVERY_MS = 3500;
+const MAX_PICKUPS = 5;
+const PIZZA_HEALS = 40;
+// Aim assist: how far either side of facing, and how far away, it looks.
+const ASSIST_CONE = (35 * Math.PI) / 180;
+const ASSIST_RANGE = 900;
+const PICKUP_WEIGHTS: [PickupKind, number][] = [
+  ["bazooka", 3],
+  ["grenade", 3],
+  ["pizza", 2],
+];
+// Spiderhog's web listens to every click on the page, and hogzilla stomps
+// every platform he lands on, so bots don't get those.
+const BOT_SKINS: HedgehogActorSkinOption[] = [
+  "default",
+  "default",
+  "pig",
+  "robohog",
+];
+const BOT_NAMES = [
+  "max",
+  "the intern",
+  "series b",
+  "churn",
+  "growth hog",
+  "data hog",
+  "spiky",
+  "pmf",
+  "hoglet",
+  "the board",
+  "a/b test",
+  "scope creep",
+];
+
+export type HogWarsSnapshot = {
+  you: number;
+  them: number;
+  leaderboard: ScoreLine[];
+  health: number;
+  maxHealth: number;
+  weapon: WeaponKind | null;
+  /** Null for infinite. */
+  ammo: number | null;
+  knockedOut: boolean;
+};
+
+/**
+ * One round of Hog Wars in the browser: chaos, with guns. Everyone on screen
+ * fights everyone. You included, your saved friends included, plus a few bots
+ * who drop in. Knocked-out hogs come back after a moment, so it never ends
+ * until you call a ceasefire.
+ *
+ * It's a GameElement so the engine ticks it with everything else (and the
+ * clock pauses it with everything else).
+ */
+export class HogWars implements GameElement {
+  isInteractive = false;
+  readonly scoreboard = new Scoreboard();
+  readonly projectiles = new Set<Projectile>();
+  readonly pickups = new Set<Pickup>();
+  /** Who last hit each hog, and when (game time). Bots hold grudges. */
+  readonly lastAttacker = new Map<
+    HedgehogActor,
+    { hog: HedgehogActor; at: number }
+  >();
+  /** Downwards acceleration, px per step², from the engine's gravity. */
+  readonly gravity: number;
+  private weapons = new Map<HedgehogActor, Weapon>();
+  private brains = new Map<HedgehogActor, Brain>();
+  private bots = new Set<HedgehogActor>();
+  private names = new Map<HedgehogActor, string>();
+  private overlay = new Graphics();
+  private teardown: (() => void)[] = [];
+  private listeners = new Set<() => void>();
+  private snapshot: HogWarsSnapshot;
+  private dirty = true;
+  private playerTarget?: HedgehogActor;
+  private stopped = false;
+
+  constructor(readonly game: HedgehogModeInterface) {
+    const { gravity } = game.engine;
+    this.gravity = gravity.y * gravity.scale * STEP_MS * STEP_MS;
+    this.snapshot = this.buildSnapshot();
+    game.elements.push(this);
+    game.app.stage.addChild(this.overlay);
+    this.enlistNewcomers();
+
+    for (let i = 0; i < BOTS; i++) {
+      this.teardown.push(
+        game.clock.after(400 + i * 350, () => this.spawnBot())
+      );
+    }
+    this.teardown.push(
+      game.clock.every(PICKUP_EVERY_MS, () => this.spawnPickup()),
+      game.clock.after(800, () => this.spawnPickup()),
+      game.events.on("damage", ({ victim, source }) => {
+        if (!this.weapons.has(victim)) {
+          return;
+        }
+        if (source && source !== victim) {
+          this.lastAttacker.set(victim, { hog: source, at: game.clock.now });
+        }
+        this.flashHit(victim);
+        this.changed();
+      }),
+      game.events.on("death", ({ victim, killer }) => {
+        if (!this.weapons.has(victim)) {
+          return;
+        }
+        this.scoreboard.record(victim.options.id, killer?.options.id);
+        this.changed();
+      })
+    );
+
+    const player = game.getPlayableHedgehog();
+    game.gameUI?.flash({
+      actor: player,
+      words: [
+        { text: "hog wars.", style: { fontWeight: "bold", color: "red" } },
+        "everyone vs everyone.",
+        { text: "space", style: { fontWeight: "bold" } },
+        "to fire (w jumps), grab stuff off the page. type",
+        { text: "hogwars", style: { color: "red" } },
+        "again to call a ceasefire",
+      ],
+      duration: 6000,
+    });
+  }
+
+  // --- Queries (for weapons, projectiles, pickups, brains) ---
+
+  get aliveCombatants(): HedgehogActor[] {
+    return [...this.weapons.keys()].filter((hog) => !hog.isDead);
+  }
+
+  weaponOf(hog: HedgehogActor): Weapon | undefined {
+    return this.weapons.get(hog);
+  }
+
+  platforms() {
+    return solidPlatforms(this.game.elements);
+  }
+
+  nearestPickup(
+    hog: HedgehogActor,
+    accept: (kind: PickupKind) => boolean,
+    within: number
+  ): Pickup | undefined {
+    let best: Pickup | undefined;
+    let bestDistance = within;
+    for (const pickup of this.pickups) {
+      const distance = pickup.distanceTo(hog);
+      if (accept(pickup.kind) && distance < bestDistance) {
+        best = pickup;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  // --- Actions ---
+
+  equip(hog: HedgehogActor, kind: WeaponKind): void {
+    this.weapons.get(hog)?.destroy();
+    const weapon = new Weapon(this, hog, kind);
+    this.weapons.set(hog, weapon);
+    hog.heldItem = weapon;
+    this.changed();
+  }
+
+  spawnProjectile(
+    owner: HedgehogActor,
+    kind: WeaponKind,
+    at: Vec,
+    velocity: Vec
+  ): void {
+    const projectile =
+      WEAPONS[kind].projectile === "grenade"
+        ? new Grenade(this, owner, at, velocity)
+        : new Shot(this, owner, kind, at, velocity);
+    this.projectiles.add(projectile);
+    this.game.elements.push(projectile);
+  }
+
+  /** A direct hit: knock them back, then hurt them. */
+  hit(victim: HedgehogActor, damage: number, source: HedgehogActor, push: Vec) {
+    if (victim.isDead) {
+      return;
+    }
+    const velocity = victim.rigidBody!.velocity;
+    victim.stagger(120 + Math.hypot(push.x, push.y) * 25);
+    victim.setVelocity({
+      x: velocity.x + push.x,
+      y: Math.min(velocity.y, velocity.y + push.y),
+    });
+    victim.receiveDamage(damage, source);
+  }
+
+  /** Splash: hurt and fling every hog in range, and knock the page about. */
+  explode(at: Vec, kind: WeaponKind, owner: HedgehogActor): void {
+    const { splashRadius: radius, damage, knockback } = WEAPONS[kind];
+    for (const hog of this.aliveCombatants) {
+      const distance = distanceToBounds(at, hog.rigidBody!);
+      if (distance > radius) {
+        continue;
+      }
+      const falloff = 1 - distance / radius;
+      const center = hog.rigidBody!.position;
+      const away = Math.hypot(center.x - at.x, center.y - at.y) || 1;
+      const push = {
+        x: ((center.x - at.x) / away) * knockback * falloff,
+        // Always some lift: explosions throw you, they don't slide you.
+        y: (Math.min(0, center.y - at.y) / away - 0.8) * knockback * falloff,
+      };
+      // Rocket jumping is allowed, at a discount.
+      const scale = hog === owner ? 0.5 : 1;
+      this.hit(hog, damage * (0.35 + 0.65 * falloff) * scale, owner, push);
+    }
+
+    for (const platform of this.platforms()) {
+      const distance = distanceToBounds(at, platform.rigidBody);
+      if (distance > radius) {
+        continue;
+      }
+      const falloff = 1 - distance / radius;
+      const side = Math.sign(platform.rigidBody.position.x - at.x) || 1;
+      ShovedElement.shove(
+        this.game,
+        platform.ref,
+        { x: side * (2 + 6 * falloff), y: -(4 + 8 * falloff) },
+        side * 0.15 * falloff
+      );
+    }
+
+    FlameActor.fireBurst(this.game, at);
+    blast(this, at, radius);
+  }
+
+  /** Try to pick something up. False leaves it there (pizza when you're full). */
+  collect(hog: HedgehogActor, pickup: Pickup): boolean {
+    const at = pickup.position;
+    if (pickup.kind === "pizza") {
+      if (hog.health >= HEDGEHOG_MAX_HEALTH) {
+        return false;
+      }
+      hog.health = Math.min(HEDGEHOG_MAX_HEALTH, hog.health + PIZZA_HEALS);
+      popText(this, at, "+pizza", 0x7ed957);
+    } else {
+      this.equip(hog, pickup.kind);
+      popText(this, at, `+${pickup.kind}`, 0xf9bd2b);
+    }
+    this.changed();
+    return true;
+  }
+
+  // --- The HUD reads this (useSyncExternalStore) ---
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getSnapshot = (): HogWarsSnapshot => this.snapshot;
+
+  changed(): void {
+    this.dirty = true;
+  }
+
+  // --- Lifecycle ---
+
+  update(ticker: UpdateTicker): void {
+    this.enlistNewcomers();
+    this.brains.forEach((brain) => brain.update(ticker));
+    this.assistPlayerAim();
+    this.drawOverlay();
+    if (this.dirty) {
+      this.dirty = false;
+      this.snapshot = this.buildSnapshot();
+      this.listeners.forEach((listener) => listener());
+    }
+  }
+
+  stop(): void {
+    if (this.stopped) {
+      return;
+    }
+    this.stopped = true;
+    this.teardown.forEach((fn) => fn());
+
+    for (const [hog, weapon] of this.weapons) {
+      weapon.destroy();
+      hog.heldItem = undefined;
+      hog.onLethalDamage = undefined;
+      if (this.bots.has(hog)) {
+        continue;
+      }
+      hog.revive();
+      hog.health = HEDGEHOG_MAX_HEALTH;
+      hog.ai.enable(hog.options.ai_enabled ?? true);
+    }
+    for (const bot of this.bots) {
+      if (!bot.isDead) {
+        this.game.spawnHedgehogGhost(bot.rigidBody!.position);
+      }
+      this.game.removeElement(bot);
+    }
+    [...this.projectiles, ...this.pickups].forEach((el) =>
+      this.game.removeElement(el)
+    );
+    this.weapons.clear();
+    this.brains.clear();
+    this.overlay.destroy();
+    this.game.removeElement(this);
+    this.game.gameUI?.flash({
+      actor: this.game.getPlayableHedgehog(),
+      words: ["ceasefire. nobody tell HR."],
+    });
+  }
+
+  // --- Internals ---
+
+  /** Anyone new on screen (bots, `chaos`, friends) joins in; the gone leave. */
+  private enlistNewcomers(): void {
+    const hogs = this.game.getAllHedgehogs();
+    const present = new Set(hogs);
+    for (const hog of this.weapons.keys()) {
+      if (!present.has(hog)) {
+        this.weapons.get(hog)!.destroy();
+        this.weapons.delete(hog);
+        this.brains.delete(hog);
+        this.bots.delete(hog);
+      }
+    }
+    for (const hog of hogs) {
+      if (this.weapons.has(hog) || hog.isDead || !hog.rigidBody) {
+        continue;
+      }
+      hog.health = HEDGEHOG_MAX_HEALTH;
+      hog.ai.enable(false);
+      hog.onLethalDamage = (source) => this.knockOut(hog, source);
+      this.equip(hog, "gun");
+      const name = hog.options.player ? "you" : this.nextName();
+      this.names.set(hog, name);
+      this.scoreboard.name(hog.options.id, name);
+      if (!hog.options.controls_enabled) {
+        this.brains.set(hog, new Brain(this, hog, SKILLS.normal));
+      }
+    }
+  }
+
+  private nextName(): string {
+    const taken = new Set(this.names.values());
+    return (
+      BOT_NAMES.find((name) => !taken.has(name)) ??
+      `hog #${this.names.size + 1}`
+    );
+  }
+
+  private spawnBot(): void {
+    const bot = this.game.spawnHedgehog({
+      id: uniqueId("hogwars-bot-"),
+      controls_enabled: false,
+      ai_enabled: false,
+      skin: sample(BOT_SKINS),
+      accessories: getRandomAccessoryCombo(),
+      color: sample(HedgehogActorColorOptions),
+    });
+    this.bots.add(bot);
+  }
+
+  private knockOut(hog: HedgehogActor, killer?: HedgehogActor): void {
+    const at = { ...hog.rigidBody!.position };
+    popText(this, { x: at.x, y: at.y - 30 }, "KO", 0xff4040);
+    if (hog.options.player) {
+      const by = killer && killer !== hog ? this.names.get(killer) : "yourself";
+      this.game.gameUI?.flash({
+        actor: hog,
+        words: [`knocked out by ${by}. back in 3...`],
+        duration: RESPAWN_MS,
+      });
+    }
+    this.lastAttacker.delete(hog);
+    hog.knockOut(RESPAWN_MS, () => {
+      if (this.stopped) {
+        return;
+      }
+      this.equip(hog, "gun");
+      this.changed();
+    });
+    this.changed();
+  }
+
+  private spawnPickup(): void {
+    if (this.pickups.size >= MAX_PICKUPS) {
+      return;
+    }
+    const taken = new Set(
+      [...this.pickups].map((pickup) => pickup.onPlatform).filter(Boolean)
+    );
+    const spots = this.platforms().filter((platform) => {
+      const { min, max } = platform.rigidBody.bounds;
+      return (
+        !taken.has(platform) &&
+        max.x - min.x >= 50 &&
+        min.y > 60 &&
+        min.y < window.innerHeight - 40
+      );
+    });
+
+    const kind = weightedPick(PICKUP_WEIGHTS);
+    let pickup: Pickup;
+    if (spots.length && Math.random() < 0.75) {
+      const platform = sample(spots)!;
+      const width =
+        platform.rigidBody.bounds.max.x - platform.rigidBody.bounds.min.x;
+      pickup = new Pickup(
+        this,
+        kind,
+        platform,
+        width * (0.2 + Math.random() * 0.6)
+      );
+    } else {
+      pickup = new Pickup(
+        this,
+        kind,
+        undefined,
+        window.innerWidth * (0.1 + Math.random() * 0.8)
+      );
+    }
+    this.pickups.add(pickup);
+    this.game.elements.push(pickup);
+  }
+
+  /** Point the player's weapon at whoever's in the cone ahead. */
+  private assistPlayerAim(): void {
+    const player = this.game.getPlayableHedgehog();
+    const weapon = player && this.weapons.get(player);
+    if (!player || !weapon || player.isDead) {
+      this.playerTarget = undefined;
+      return;
+    }
+    const from = player.rigidBody!.position;
+    const facing = player.getDirection() === "left" ? -1 : 1;
+    const target = pickAimTarget(
+      from,
+      facing,
+      this.aliveCombatants
+        .filter((hog) => hog !== player)
+        .map((hog) => ({ item: hog, position: hog.rigidBody!.position })),
+      ASSIST_CONE,
+      ASSIST_RANGE
+    );
+    this.playerTarget = target;
+    if (!target) {
+      weapon.aim = null;
+      return;
+    }
+    const position = target.rigidBody!.position;
+    weapon.aim =
+      weapon.definition.projectile === "grenade"
+        ? { ...position }
+        : leadTarget(
+            from,
+            position,
+            target.rigidBody!.velocity,
+            weapon.definition.speed
+          );
+  }
+
+  /** Health bars over every fighter, and brackets on the player's target. */
+  private drawOverlay(): void {
+    const g = this.overlay;
+    const stage = this.game.app.stage;
+    if (stage.children[stage.children.length - 1] !== g) {
+      stage.addChild(g);
+    }
+    g.clear();
+    for (const hog of this.aliveCombatants) {
+      if (!hog.sprite?.visible) {
+        continue;
+      }
+      const { min, max } = hog.rigidBody!.bounds;
+      const width = 30;
+      const x = (min.x + max.x) / 2 - width / 2;
+      const y = min.y - 14;
+      const health = Math.max(0, hog.health / HEDGEHOG_MAX_HEALTH);
+      const color =
+        health > 0.6 ? 0x7ed957 : health > 0.3 ? 0xf9bd2b : 0xff4040;
+      g.rect(x - 1, y - 1, width + 2, 6).fill({ color: 0x000000, alpha: 0.6 });
+      g.rect(x, y, width * health, 4).fill(color);
+      if (hog.options.player) {
+        g.rect(x - 1, y - 1, width + 2, 6).stroke({
+          width: 1,
+          color: 0xffffff,
+        });
+      }
+    }
+
+    const target = this.playerTarget;
+    if (target && !target.isDead) {
+      const { min, max } = target.rigidBody!.bounds;
+      const pad = 6;
+      const arm = 6;
+      const corners: [number, number, number, number][] = [
+        [min.x - pad, min.y - pad, 1, 1],
+        [max.x + pad, min.y - pad, -1, 1],
+        [min.x - pad, max.y + pad, 1, -1],
+        [max.x + pad, max.y + pad, -1, -1],
+      ];
+      for (const [x, y, sx, sy] of corners) {
+        g.moveTo(x + sx * arm, y)
+          .lineTo(x, y)
+          .lineTo(x, y + sy * arm);
+      }
+      g.stroke({ width: 2, color: 0xf9bd2b });
+    }
+  }
+
+  private flashHit(hog: HedgehogActor): void {
+    const sprite = hog.sprite;
+    if (!sprite) {
+      return;
+    }
+    sprite.tint = 0xff7070;
+    this.game.clock.after(90, () => {
+      if (!sprite.destroyed) {
+        sprite.tint = 0xffffff;
+      }
+    });
+  }
+
+  private buildSnapshot(): HogWarsSnapshot {
+    const player = this.game.getPlayableHedgehog();
+    const weapon = player ? this.weapons.get(player) : undefined;
+    const { you, them } = this.scoreboard.tally(player?.options.id ?? "");
+    return {
+      you,
+      them,
+      leaderboard: this.scoreboard.leaderboard(3),
+      health: Math.max(0, Math.round(player?.health ?? 0)),
+      maxHealth: HEDGEHOG_MAX_HEALTH,
+      weapon: weapon?.kind ?? null,
+      ammo: weapon && Number.isFinite(weapon.ammo) ? weapon.ammo : null,
+      knockedOut: !!player?.isDead,
+    };
+  }
+}
+
+function weightedPick<T>(options: [T, number][]): T {
+  const total = options.reduce((sum, [, weight]) => sum + weight, 0);
+  let roll = Math.random() * total;
+  for (const [value, weight] of options) {
+    roll -= weight;
+    if (roll <= 0) {
+      return value;
+    }
+  }
+  return options[options.length - 1][0];
+}

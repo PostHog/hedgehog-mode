@@ -92,6 +92,59 @@ export const styles = `
     display: none;
   }
 
+  .HogWarsHUD {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    min-width: 180px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs);
+    border: 2px solid var(--color-border);
+    border-radius: var(--border-radius-md);
+    background-color: var(--color-background);
+    box-shadow: 0 10px 15px -3px var(--color-shadow);
+    font-size: 13px;
+    pointer-events: auto;
+  }
+
+  .HogWarsHUD__tally {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--spacing-xs);
+    font-weight: bold;
+  }
+
+  .HogWarsHUD__vs {
+    color: var(--color-danger);
+  }
+
+  .HogWarsHUD__row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
+  .HogWarsHUD__health {
+    flex: 1;
+    height: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .HogWarsHUD__healthFill {
+    height: 100%;
+    transition: width 150ms;
+  }
+
+  .HogWarsHUD__leaders {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 12px;
+  }
+
   .DialogBox {
     position: fixed;
     border: 2px solid var(--color-border);

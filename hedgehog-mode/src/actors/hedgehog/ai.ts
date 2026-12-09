@@ -2,7 +2,7 @@ import { sample } from "../../misc/utils";
 import type { HedgehogActor } from "../Hedgehog";
 
 export class HedgehogActorAI {
-  private actionInterval?: NodeJS.Timeout;
+  private cancelNextAction?: () => void;
   private enabled = false;
   private possibleActions: (() => void)[] = [];
 
@@ -74,16 +74,16 @@ export class HedgehogActorAI {
     if (isEnabled) {
       this.run();
     } else {
-      clearTimeout(this.actionInterval);
+      this.cancelNextAction?.();
       this.actor.walkSpeed = 0;
     }
   }
 
   pause(time: number): void {
-    clearTimeout(this.actionInterval);
-    this.actionInterval = setTimeout(() => {
+    this.cancelNextAction?.();
+    this.cancelNextAction = this.actor.clock.after(time, () => {
       this.run();
-    }, time);
+    });
   }
 
   run(action?: string): void {
@@ -93,8 +93,8 @@ export class HedgehogActorAI {
 
     this.actor.walkSpeed = 0;
 
-    clearTimeout(this.actionInterval);
-    this.actionInterval = undefined;
+    this.cancelNextAction?.();
+    this.cancelNextAction = undefined;
 
     if (action) {
       this.actions[action]?.act();

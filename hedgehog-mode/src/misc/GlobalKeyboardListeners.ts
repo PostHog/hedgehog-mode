@@ -37,6 +37,10 @@ export class GlobalKeyboardListeners {
         },
       },
       {
+        keys: ["h", "o", "g", "w", "a", "r", "s"],
+        action: () => void this.game.toggleHogWars(),
+      },
+      {
         keys: ["s", "p", "a", "w", "n"],
         action: () => spawnHedgehog(),
       },
@@ -49,7 +53,8 @@ export class GlobalKeyboardListeners {
         action: () => {
           const hedgehog = this.game.getPlayableHedgehog();
 
-          if (hedgehog?.options.skin !== "hogzilla") {
+          // In Hog Wars `f` is the trigger: holding it shouldn't set you alight.
+          if (!this.game.hogwars && hedgehog?.options.skin !== "hogzilla") {
             hedgehog?.setOnFire();
           }
         },

@@ -10,6 +10,7 @@ import { Button } from "./components/Button";
 import { HedgehogCustomization } from "./components/Customization";
 import { Messages } from "./components/Messages";
 import { Flash } from "./components/Flash";
+import { HogWarsHUD, useHogWars } from "./components/HogWarsHUD";
 import { useOutsideClick } from "./hooks/useOutsideClick";
 import { useKeyboardListener } from "./hooks/useKeyboardListener";
 
@@ -19,6 +20,7 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
   const [ui, setUI] = useState<GameUIProps | null>(null);
   const [visible, setVisible] = useState<boolean>(false);
   const [flash, setFlash] = useState<GameUIFlashProps | null>(null);
+  const hogwars = useHogWars(game);
 
   const uiRef = useRef<GameUI>({
     show: (ui) => {
@@ -202,6 +204,7 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
 
   return (
     <div className="GameUI">
+      <HogWarsHUD game={game} />
       {flash && <Flash flash={flash} onDone={() => setFlash(null)} />}
       <div
         ref={ref}
@@ -227,6 +230,14 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
                 Quit
               </Button>
             )}
+            <Button
+              onClick={() => {
+                void game.toggleHogWars();
+                onClose?.();
+              }}
+            >
+              {hogwars ? "Ceasefire" : "Hog wars"}
+            </Button>
           </div>
           <Button
             onClick={() => {

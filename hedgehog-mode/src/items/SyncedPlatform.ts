@@ -3,6 +3,9 @@ import { HedgehogModeInterface, GameElement } from "../types";
 import Matter from "matter-js";
 
 export const PLATFORM_HEIGHT = 5;
+// A platform that moves at most this far in a frame (an animated element,
+// say) carries whoever's standing on it. Further (scrolling) leaves them be.
+const CARRY_MAX = 4;
 
 export class SyncedPlatform implements GameElement {
   rigidBody: Matter.Body;
@@ -57,10 +60,26 @@ export class SyncedPlatform implements GameElement {
       rect.y + rect.height < 0 ||
       rect.x + rect.width < 0;
 
+    const from = { ...this.rigidBody.position };
     Matter.Body.setPosition(this.rigidBody, {
       x: rect.x + rect.width / 2,
       y: rect.y + PLATFORM_HEIGHT / 2,
     });
+    const dx = this.rigidBody.position.x - from.x;
+    const dy = this.rigidBody.position.y - from.y;
+    if (
+      !isOffScreen &&
+      Math.abs(dx) <= CARRY_MAX &&
+      Math.abs(dy) <= CARRY_MAX
+    ) {
+      // Matter doesn't carry what's resting on a static body it teleports:
+      // riders would slide off, or drop a pixel and "fall" every frame.
+      for (const hog of this.game.getAllHedgehogs()) {
+        if (hog.rigidBody && !hog.isDragging && hog.isOn(this)) {
+          Matter.Body.translate(hog.rigidBody, { x: dx, y: dy });
+        }
+      }
+    }
 
     // TODO: Fix resizing of body
 

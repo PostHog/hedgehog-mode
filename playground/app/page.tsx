@@ -84,6 +84,7 @@ export default function Home() {
           spawn: (count) => void spawn(count),
           spawnEachSkin,
           talk: () => sample(game?.getAllHedgehogs())?.interface.onClick(),
+          hundy: () => game?.startHundy(),
         }}
       />
       {running && (

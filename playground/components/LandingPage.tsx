@@ -31,6 +31,7 @@ export type LandingActions = {
   spawn: (count: number) => void;
   spawnEachSkin: () => void;
   talk: () => void;
+  hundy: () => void;
 };
 
 /** A button that swaps its label for the hedgehog's honest take, and back. */
@@ -166,11 +167,16 @@ export function LandingPage({ actions }: { actions: LandingActions }) {
       </nav>
 
       <header className="relative max-w-6xl mx-auto px-6 pt-20 pb-16 flex flex-col items-center text-center">
-        {SNIPPETS.map(([text, position]) => (
+        {SNIPPETS.map(([text, position], i) => (
           <span
             key={text}
-            className={`${tile} absolute hidden lg:block px-3 py-1.5 text-xs text-gray-600`}
-            style={position}
+            className={`${tile} drift absolute hidden lg:block px-3 py-1.5 text-xs text-gray-600`}
+            // Each at its own pace and phase, so they don't bob in step.
+            style={{
+              ...position,
+              animationDuration: `${5 + i * 0.9}s`,
+              animationDelay: `${-i * 1.7}s`,
+            }}
           >
             {text}
           </span>
@@ -210,6 +216,13 @@ export function LandingPage({ actions }: { actions: LandingActions }) {
             onClick={actions.spawnEachSkin}
           >
             one of each skin
+          </Button>
+          <Button
+            className={primary}
+            style={{ backgroundColor: "#2f8f3a" }}
+            onClick={actions.hundy}
+          >
+            hundy
           </Button>
           <Button
             className={`${chip} px-4 py-2 text-sm font-medium`}

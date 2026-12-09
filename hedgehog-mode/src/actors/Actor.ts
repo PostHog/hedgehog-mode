@@ -353,6 +353,14 @@ export class Actor implements GameElement {
     );
   }
 
+  /** Resting on `element`: touching it, and it's below. One of maybe several. */
+  isOn(element: GameElement): boolean {
+    return (
+      this.connectedElements.includes(element) &&
+      element.rigidBody!.position.y >= this.rigidBody!.position.y
+    );
+  }
+
   getGround(): GameElement | undefined {
     const ground = this.connectedElements.find((el) => {
       // Considered ground if it is below us

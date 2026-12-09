@@ -10,7 +10,6 @@
 // It's also the control panel: the orange buttons do the thing they say, and
 // every other button does something stupider.
 
-import type { HogWarsStatus } from "@posthog/hedgehog-mode";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "./Button";
@@ -27,7 +26,7 @@ const aboveTheWar = "relative z-[2147483001]";
 export type LandingActions = {
   running: boolean;
   toggleRunning: () => void;
-  war: HogWarsStatus | null;
+  hogWars: boolean;
   toggleHogWars: () => void;
   spawn: (count: number) => void;
   spawnEachSkin: () => void;
@@ -54,14 +53,7 @@ function Quip({
   );
 }
 
-const TAGLINE =
-  "the product analytics tool your hedgehog actually wants you to use. probably.";
-
-/** Under the title during a war. (The countdown is hedgehog mode's own.) */
-const warTagline = ({ phase }: HogWarsStatus) =>
-  phase === "fighting"
-    ? "everyone vs everyone. no refunds."
-    : "hogs incoming. hide your feature flags.";
+const TITLE = "HEDGEHOG MODE";
 
 // Little UI snippets floating around the hero, like every SaaS hero has.
 // Positions are % of the hero, so they spread at different heights.
@@ -116,16 +108,13 @@ const INTEGRATIONS = [
   "the fridge",
 ];
 
-function Title({ text, color }: { text: string; color?: string }) {
+function Title() {
   // One element per letter, so each is its own little platform, and the gaps
   // are wider than a hog (its hitbox is ~42px), so they can drop between them.
   // Borders are transparent: it reads as a plain heading, not a row of tiles.
   return (
-    <h1
-      className="flex flex-col items-center gap-4 text-6xl md:text-8xl font-bold"
-      style={{ color }}
-    >
-      {text.split(" ").map((word) => (
+    <h1 className="flex flex-col items-center gap-4 text-6xl md:text-8xl font-bold">
+      {TITLE.split(" ").map((word) => (
         <span key={word} className="flex gap-x-8 md:gap-x-14">
           {word.split("").map((letter, i) => (
             <span key={i} className="border border-transparent leading-none">
@@ -139,7 +128,6 @@ function Title({ text, color }: { text: string; color?: string }) {
 }
 
 export function LandingPage({ actions }: { actions: LandingActions }) {
-  const war = actions.war?.active ? actions.war : null;
   return (
     <div className="min-h-screen bg-[#f7f7f4] text-gray-900">
       <nav className="border-b border-gray-200 bg-white">
@@ -172,7 +160,7 @@ export function LandingPage({ actions }: { actions: LandingActions }) {
             style={ORANGE_BG}
             onClick={actions.toggleHogWars}
           >
-            {war ? "ceasefire" : "start a war"}
+            {actions.hogWars ? "ceasefire" : "start a war"}
           </Button>
         </div>
       </nav>
@@ -190,14 +178,10 @@ export function LandingPage({ actions }: { actions: LandingActions }) {
         <span className={`${chip} px-2.5 py-0.5 text-xs text-gray-600 mb-8`}>
           new: hog wars. type <code>hogwars</code>
         </span>
-        {/* The letters are platforms: hogs on the ones that go fall off. */}
-        <Title
-          text={war ? "HOG WARS" : "HEDGEHOG MODE"}
-          color={war ? ORANGE : undefined}
-        />
-        {/* Fixed height: swapping lines mustn't move the platforms below. */}
-        <p className="max-w-lg h-12 flex items-center justify-center text-gray-600 mt-8">
-          {war ? warTagline(war) : TAGLINE}
+        <Title />
+        <p className="max-w-lg text-gray-600 mt-8">
+          the product analytics tool your hedgehog actually wants you to use.
+          probably.
         </p>
         <div className="flex flex-wrap justify-center items-start gap-3 mt-8 max-w-3xl">
           <Quip

@@ -121,9 +121,6 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
       (already public) reports each phase as a `HogWarsStatus`: `ready` while the bots drop in,
       `countdown` with the seconds left, `fighting`, and `over`. Pages react with
       `game.events.on("hogwars", …)`.
-- [x] **Playground:** the hero's "HEDGEHOG MODE" title becomes "HOG WARS" until the ceasefire,
-      driven by that event. The letters are platforms, so any hog standing on a letter that
-      disappears falls off. That's fine.
 
 ### Side quest: the `hundy` cheat (after P2)
 

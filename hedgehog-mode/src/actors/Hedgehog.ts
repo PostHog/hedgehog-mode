@@ -74,7 +74,7 @@ export class HedgehogActor extends Actor {
   private cancelRampage?: () => void;
   // Size effects can temporarily overshoot their target. Only an explicit size command
   // should make the hedgehog destructive.
-  private isGiant = false;
+  isGiant = false;
   // Holds the rampage flourish on screen; see the animation block in update().
   private posing = false;
   private ability?: HedgehogAbility;

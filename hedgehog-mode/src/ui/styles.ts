@@ -138,6 +138,9 @@ export const styles = `
 
   .HogWarsCountdown__go {
     font-size: 16vmin;
+    letter-spacing: 0.15em;
+    /* Letter spacing trails the last letter too: even it up to stay centred. */
+    padding-left: 0.15em;
     opacity: 0;
     animation: countdown-go 1.5s forwards;
   }

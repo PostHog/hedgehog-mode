@@ -148,7 +148,13 @@ export class Weapon implements HeldItem {
   }
 
   fire(): void {
-    if (this.destroyed || this.hog.isDead || !this.ready || this.ammo <= 0) {
+    if (
+      this.destroyed ||
+      this.hog.isDead ||
+      !this.ready ||
+      this.ammo <= 0 ||
+      !this.session.fighting
+    ) {
       return;
     }
     this.lastFiredAt = this.session.game.clock.now;

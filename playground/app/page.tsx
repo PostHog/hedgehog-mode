@@ -6,6 +6,7 @@ import {
   HedgehogModeRenderer,
   HedgeHogMode,
   type HedgehogActor,
+  type HogWarsStatus,
 } from "@posthog/hedgehog-mode";
 import { LandingPage } from "../components/LandingPage";
 import { sample, uniqueId } from "lodash";
@@ -27,17 +28,15 @@ export default function Home() {
   const [game, setGame] = useState<HedgeHogMode | null>(null);
   // Unmounting the renderer destroys its game; remounting boots a fresh one.
   const [running, setRunning] = useState(true);
-  const [hogWars, setHogWars] = useState(false);
+  const [war, setWar] = useState<HogWarsStatus | null>(null);
   const stop = () => {
     setRunning(false);
     setGame(null);
-    setHogWars(false);
+    setWar(null);
   };
 
-  useEffect(
-    () => game?.events.on("hogwars", ({ active }) => setHogWars(active)),
-    [game]
-  );
+  // The title and the war button follow the round: drop-in, countdown, fight.
+  useEffect(() => game?.events.on("hogwars", setWar), [game]);
 
   const spawn = async (count: number) => {
     for (let i = 0; i < count; i++) {
@@ -79,7 +78,7 @@ export default function Home() {
         actions={{
           running,
           toggleRunning: () => (running ? stop() : setRunning(true)),
-          hogWars,
+          war,
           toggleHogWars: () => void game?.toggleHogWars(),
           spawn: (count) => void spawn(count),
           spawnEachSkin,

@@ -35,7 +35,10 @@ export function Flash({
     const update = () => {
       const pos = actor.rigidBody?.position;
       if (ref.current && pos) {
-        ref.current.style.left = `${pos.x}px`;
+        // Centred on him, but kept on screen: at the edge it'd hang off.
+        const half = ref.current.offsetWidth / 2 + 8;
+        const x = Math.min(Math.max(pos.x, half), window.innerWidth - half);
+        ref.current.style.left = `${x}px`;
         ref.current.style.bottom = `${window.innerHeight - pos.y + 70}px`;
       }
       raf = requestAnimationFrame(update);

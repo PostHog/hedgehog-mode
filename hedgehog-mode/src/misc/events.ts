@@ -6,8 +6,20 @@ export type GameEvents = {
   damage: { victim: HedgehogActor; amount: number; source?: HedgehogActor };
   /** Health hit zero. Fired before the hog is destroyed or knocked out. */
   death: { victim: HedgehogActor; killer?: HedgehogActor };
-  /** Hog Wars started or stopped. */
-  hogwars: { active: boolean };
+  /** Hog Wars started, moved on a phase, or stopped. */
+  hogwars: HogWarsStatus;
+};
+
+/**
+ * Where a round of Hog Wars is up to. `ready` while the bots drop in, then
+ * `countdown` (with the seconds left), then `fighting` until the ceasefire,
+ * when it's `over`. Nobody can fire before `fighting`.
+ */
+export type HogWarsStatus = {
+  active: boolean;
+  phase: "ready" | "countdown" | "fighting" | "over";
+  /** Seconds to go, during the countdown. */
+  countdown?: number;
 };
 
 type Handler<T> = (payload: T) => void;

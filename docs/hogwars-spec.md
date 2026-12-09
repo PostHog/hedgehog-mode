@@ -110,6 +110,40 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
   headless sim tests: reach a platform pickup, hit-rate bands, dodge rates.
 - **Bonus:** friendly overlay hogs reuse the nav graph to wander between page elements.
 
+### Side quest: a countdown to war
+
+- [x] **Start sequence:** starting hog wars spawns the bots first. A 3, 2, 1 countdown follows,
+      and nobody can fire until it ends. Then the fight begins.
+- [x] **Overlay:** part of hedgehog mode, so it shows wherever the game runs. Huge 3, 2, 1 over
+      the page, each fading out, then HOGWARS flashing three times. It ignores the mouse. Under
+      `prefers-reduced-motion`, the flashes are a plain fade.
+- [x] **Engine:** the countdown is part of the session. The `hogwars` event on `game.events`
+      (already public) reports each phase as a `HogWarsStatus`: `ready` while the bots drop in,
+      `countdown` with the seconds left, `fighting`, and `over`. Pages react with
+      `game.events.on("hogwars", …)`.
+- [x] **Playground:** the hero's "HEDGEHOG MODE" title becomes "HOG WARS" until the ceasefire,
+      driven by that event. The letters are platforms, so any hog standing on a letter that
+      disappears falls off. That's fine.
+
+### Side quest: the `hundy` cheat (after P2)
+
+It rains money. Needs P2's navigation, because the hogs chase the money with
+the path follower.
+
+- **Trigger:** typing `hundy`.
+- **Money rain:** dollar bills flutter down from the top of the screen, sway as they fall, and
+  settle on platforms and the ground.
+- **The chase:** every hog drops what it's doing and goes after a bill at twice its normal speed
+  (walking and following paths). Hogs spread out over the bills rather than all chasing the
+  nearest one, and a hog that touches a bill collects it.
+- **Hype:** the hogs pop speech bubbles. "the hundy!" comes up most, mixed with other excited
+  lines in the `interface.ts` voice. They're staggered, so the screen doesn't fill with bubbles
+  all at once.
+- **The end:** when every bill is collected, or after a sensible time limit (about 20s), when
+  any bills left over fade out. Then the hogs go back to whatever they were doing.
+- **During hog wars:** `hundy` ends the fight. The hogs get distracted, drop their weapons and
+  go after the money. It's a ceasefire with its own announcement.
+
 ### P3: the arena (full-screen game)
 
 - A lazy arena entry point.

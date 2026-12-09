@@ -101,6 +101,76 @@ export const styles = `
     display: none;
   }
 
+  /* The countdown: huge letters over whatever page this is, never in the way. */
+  .HogWarsCountdown {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    /* Over the speech bubbles (z 3): this is the big moment. */
+    z-index: 4;
+    font-family: var(--font-family);
+    font-weight: 900;
+    line-height: 1;
+    color: var(--color-danger);
+  }
+
+  /* The speech bubbles' font, made heavy: monospace bold is thin at this
+     size, so a stroke in the same colour thickens it, and the black outline
+     goes behind as shadows rather than eating into the letters. On the
+     letters, not the box, so the ems are the letters' size. */
+  .HogWarsCountdown > span {
+    -webkit-text-stroke: 0.05em var(--color-danger);
+    text-shadow:
+      0.06em 0 0 #000, -0.06em 0 0 #000, 0 0.06em 0 #000, 0 -0.06em 0 #000,
+      0.045em 0.045em 0 #000, -0.045em 0.045em 0 #000,
+      0.045em -0.045em 0 #000, -0.045em -0.045em 0 #000,
+      0.11em 0.11em 0 #000;
+  }
+
+  .HogWarsCountdown__tick {
+    font-size: 40vmin;
+    opacity: 0;
+    animation: countdown-tick 1s ease-out forwards;
+  }
+
+  .HogWarsCountdown__go {
+    font-size: 16vmin;
+    opacity: 0;
+    animation: countdown-go 1.5s forwards;
+  }
+
+  @keyframes countdown-tick {
+    0% { opacity: 0; transform: scale(1.6); }
+    15% { opacity: 1; transform: scale(1); }
+    60% { opacity: 1; }
+    100% { opacity: 0; transform: scale(0.85); }
+  }
+
+  /* Three flashes in 1.5s: 2 a second, under the 3/s photosensitivity line. */
+  @keyframes countdown-go {
+    0%, 16% { opacity: 1; }
+    17%, 33% { opacity: 0; }
+    34%, 50% { opacity: 1; }
+    51%, 67% { opacity: 0; }
+    68%, 84% { opacity: 1; }
+    85%, 100% { opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .HogWarsCountdown__tick,
+    .HogWarsCountdown__go {
+      animation-name: countdown-fade;
+    }
+  }
+
+  @keyframes countdown-fade {
+    0%, 60% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
   .HogWarsHUD {
     position: fixed;
     top: 10px;
@@ -284,6 +354,9 @@ export const styles = `
     position: fixed;
     left: 50%;
     bottom: 80px;
+    /* Its own width, not what's left of the screen right of its left edge: near
+       the right edge that squashed the bubble to a word per line. */
+    width: max-content;
     transform: translateX(-50%);
     z-index: 3;
     pointer-events: none;

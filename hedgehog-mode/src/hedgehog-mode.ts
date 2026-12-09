@@ -233,7 +233,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
       this.hogwars = startHogWars(this);
       // It owns the mouse, so it has to sit above the page's own layers.
       this.ref?.classList.add("GameContainer--hogwars");
-      this.events.emit("hogwars", { active: true });
+      this.events.emit("hogwars", this.hogwars.status);
     }
     return this.hogwars;
   }
@@ -245,7 +245,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
     this.hogwars.stop();
     this.hogwars = undefined;
     this.ref?.classList.remove("GameContainer--hogwars");
-    this.events.emit("hogwars", { active: false });
+    this.events.emit("hogwars", { active: false, phase: "over" });
   }
 
   async toggleHogWars(): Promise<void> {

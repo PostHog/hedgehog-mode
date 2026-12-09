@@ -13,6 +13,7 @@ import type {
   HedgehogModeInterface,
   UpdateTicker,
 } from "../types";
+import type { HogWarsStatus } from "../misc/events";
 import type { Vec } from "./aim";
 import { Brain, SKILLS } from "./brain";
 import { Pickup, PickupKind } from "./pickups";
@@ -42,6 +43,10 @@ const GIANT = {
   cooldownScale: 2,
 };
 const RESPAWN_MS = 3000;
+// Before the fight: the bots drop in for this long, then a countdown from
+// this many seconds, then it's on.
+const DROP_IN_MS = 1600;
+const COUNTDOWN_FROM = 3;
 const PICKUP_EVERY_MS = 3500;
 const MAX_PICKUPS = 5;
 const PIZZA_HEALS = 40;
@@ -87,6 +92,8 @@ export type HogWarsSnapshot = {
   /** Null for infinite. */
   ammo: number | null;
   knockedOut: boolean;
+  phase: HogWarsStatus["phase"];
+  countdown?: number;
 };
 
 /**
@@ -123,6 +130,8 @@ export class HogWars implements GameElement {
   private mouse?: Vec;
   private stopped = false;
   private slowMo?: { from: number; startedAt: number };
+  private phase: HogWarsStatus["phase"] = "ready";
+  private countdown?: number;
 
   constructor(readonly game: HedgehogModeInterface) {
     const { gravity } = game.engine;
@@ -133,14 +142,27 @@ export class HogWars implements GameElement {
     this.enlistNewcomers();
     this.teardown.push(this.listenToMouse());
 
+    // The bots drop in, everyone gets a countdown, then it's on.
     for (let i = 0; i < BOTS; i++) {
       this.teardown.push(
-        game.clock.after(400 + i * 350, () => this.spawnBot())
+        game.clock.after(300 + i * 250, () => this.spawnBot())
+      );
+    }
+    for (let n = COUNTDOWN_FROM; n > 0; n--) {
+      this.teardown.push(
+        game.clock.after(DROP_IN_MS + (COUNTDOWN_FROM - n) * 1000, () =>
+          this.setPhase("countdown", n)
+        )
       );
     }
     this.teardown.push(
-      game.clock.every(PICKUP_EVERY_MS, () => this.spawnPickup()),
-      game.clock.after(800, () => this.spawnPickup()),
+      game.clock.after(DROP_IN_MS + COUNTDOWN_FROM * 1000, () => {
+        this.setPhase("fighting");
+        this.teardown.push(
+          game.clock.every(PICKUP_EVERY_MS, () => this.spawnPickup()),
+          game.clock.after(800, () => this.spawnPickup())
+        );
+      }),
       game.events.on("damage", ({ victim, source }) => {
         if (!this.weapons.has(victim)) {
           return;
@@ -183,6 +205,16 @@ export class HogWars implements GameElement {
   }
 
   // --- Queries (for weapons, projectiles, pickups, brains) ---
+
+  /** Where the round is up to, as the `hogwars` event reports it. */
+  get status(): HogWarsStatus {
+    return { active: true, phase: this.phase, countdown: this.countdown };
+  }
+
+  /** Past the countdown: weapons fire and the bots think. */
+  get fighting(): boolean {
+    return this.phase === "fighting";
+  }
 
   get aliveCombatants(): HedgehogActor[] {
     return [...this.weapons.keys()].filter((hog) => !hog.isDead);
@@ -343,7 +375,9 @@ export class HogWars implements GameElement {
   update(ticker: UpdateTicker): void {
     this.updateSlowMo();
     this.enlistNewcomers();
-    this.brains.forEach((brain) => brain.update(ticker));
+    if (this.fighting) {
+      this.brains.forEach((brain) => brain.update(ticker));
+    }
     this.aimPlayer();
     this.drawOverlay();
     if (this.dirty) {
@@ -395,6 +429,13 @@ export class HogWars implements GameElement {
   }
 
   // --- Internals ---
+
+  private setPhase(phase: HogWarsStatus["phase"], countdown?: number): void {
+    this.phase = phase;
+    this.countdown = countdown;
+    this.changed();
+    this.game.events.emit("hogwars", this.status);
+  }
 
   /** Anyone new on screen (bots, `chaos`, friends) joins in; the gone leave. */
   private enlistNewcomers(): void {
@@ -666,6 +707,8 @@ export class HogWars implements GameElement {
       weapon: weapon?.kind ?? null,
       ammo: weapon && Number.isFinite(weapon.ammo) ? weapon.ammo : null,
       knockedOut: !!player?.isDead,
+      phase: this.phase,
+      countdown: this.countdown,
     };
   }
 }

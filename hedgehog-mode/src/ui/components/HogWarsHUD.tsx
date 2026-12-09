@@ -15,7 +15,41 @@ export function useHogWars(game: HedgeHogMode): HogWars | undefined {
 
 export function HogWarsHUD({ game }: { game: HedgeHogMode }) {
   const session = useHogWars(game);
-  return session ? <Scoreboard game={game} session={session} /> : null;
+  return session ? (
+    <>
+      <Countdown session={session} />
+      <Scoreboard game={game} session={session} />
+    </>
+  ) : null;
+}
+
+/** Over the whole page: 3, 2, 1, each fading out, then HOGWARS flashing. */
+function Countdown({ session }: { session: HogWars }) {
+  const { phase, countdown } = useSyncExternalStore(
+    session.subscribe,
+    session.getSnapshot
+  );
+  const [done, setDone] = useState(false);
+  if (phase === "countdown") {
+    return (
+      <div className="HogWarsCountdown">
+        {/* Keyed, so each number gets its own animation. */}
+        <span key={countdown} className="HogWarsCountdown__tick">
+          {countdown}
+        </span>
+      </div>
+    );
+  }
+  return phase === "fighting" && !done ? (
+    <div className="HogWarsCountdown">
+      <span
+        className="HogWarsCountdown__go"
+        onAnimationEnd={() => setDone(true)}
+      >
+        HOGWARS
+      </span>
+    </div>
+  ) : null;
 }
 
 function Scoreboard({

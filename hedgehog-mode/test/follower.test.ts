@@ -98,8 +98,12 @@ class SimHog implements Mover {
     }
   }
 
-  /** Hedgehog.update's per-frame rules, then the hedgehogMover's air stop. */
-  beforeStep() {
+  /**
+   * Hedgehog.update's per-frame rules: the platform mask first, before the AI
+   * runs (so a jump this frame doesn't make platforms passable until the
+   * next), then walking and the hedgehogMover's air stop.
+   */
+  beforeStep(drive?: () => void) {
     const base = COLLISIONS.ACTOR | COLLISIONS.GROUND;
     if (
       this.dropUntil !== undefined &&
@@ -109,6 +113,7 @@ class SimHog implements Mover {
     }
     this.body.collisionFilter.mask =
       this.vy < -0.1 || this.dropUntil ? base : base | COLLISIONS.PLATFORM;
+    drive?.();
     if (this.vx !== 0 || !this.grounded) {
       Matter.Body.setVelocity(this.body, { x: this.vx, y: this.vy });
     }
@@ -151,10 +156,12 @@ function run(
   surfaces: Surface[],
   start: { x: number; surface: Surface },
   goal: { x: number; y: number },
-  steps = 900
+  steps = 900,
+  // Rebuild the graph every step, like a page that's scrolling.
+  rebuild = false
 ) {
   const engine = world(surfaces, 2000);
-  const graph = buildNavGraph(surfaces, MOTION);
+  let graph = buildNavGraph(surfaces, MOTION);
   const hog = new SimHog(engine, start.x, start.surface.y);
   for (let i = 0; i < 20; i++) {
     hog.beforeStep();
@@ -164,8 +171,10 @@ function run(
   follower.goTo(graph, hog, goal);
   const planned = follower.path.map((m) => m.kind);
   for (let i = 0; i < steps && follower.status === "moving"; i++) {
-    follower.update(graph, hog);
-    hog.beforeStep();
+    if (rebuild) {
+      graph = buildNavGraph(surfaces, MOTION);
+    }
+    hog.beforeStep(() => follower.update(graph, hog));
     Matter.Engine.update(engine, STEP_MS);
   }
   return {
@@ -189,6 +198,21 @@ describe("following a path, in real physics", () => {
   const ground = { id: 0, left: 0, right: 1200, y: 800 };
   const low = { id: 1, left: 400, right: 600, y: 650 };
   const high = { id: 2, left: 420, right: 580, y: 380 };
+
+  it("double jumps before the apex, through a platform its head would hit", () => {
+    // A single jump tops out with his head in `ledge`, where platforms turn
+    // solid again. The graph rebuilding mid-flight mustn't lose the jump.
+    const ledge = { id: 3, left: 420, right: 580, y: 438 };
+    const up = run(
+      [ground, low, ledge],
+      { x: 450, surface: low },
+      { x: 500, y: 438 },
+      600,
+      true
+    );
+    expect(up.planned).toEqual(["double"]);
+    expect(up).toMatchObject({ status: "arrived", on: 3 });
+  });
 
   it("climbs two levels with a jump and a double jump, and comes back down", () => {
     const up = run(

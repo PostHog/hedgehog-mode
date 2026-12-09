@@ -1,3 +1,4 @@
+import Matter from "matter-js";
 import { Graphics } from "pixi.js";
 import type { HedgehogActor } from "../actors/Hedgehog";
 import type { HedgehogModeInterface } from "../types";
@@ -7,9 +8,20 @@ import { buildNavGraph, Motion, MoveKind, NavGraph, Surface } from "./nav";
 // How often to check whether the platforms moved, in ms of game time. A
 // scrolling page moves them every frame, so this is also the rebuild rate.
 const CHECK_MS = 250;
+
+/**
+ * Where the body really is. Not `body.bounds`: Matter pads that by the
+ * velocity, so a hog grows as he jumps or falls, which made every frame a new
+ * graph (and a fresh plan, which forgot he'd already jumped once).
+ */
+export function hitbox(body: Matter.Body): Matter.Bounds {
+  return Matter.Bounds.create(body.vertices);
+}
 const STEP_MS = 1000 / 60;
 // The speed hogs follow paths at, px per step. Jump reach depends on it.
 export const PATH_SPEED = 2.5;
+// Slower than this, a hog steering along a path doesn't turn round.
+const TURN_SPEED = PATH_SPEED / 2;
 
 const MOVE_COLORS: Record<MoveKind, number> = {
   walk: 0x9ca3af,
@@ -72,7 +84,7 @@ export class Navigator {
       const { goal, graph } = other.ai.follower;
       const goalY = goal && graph?.byId.get(goal.surface)?.y;
       return (
-        near(body.position.x, body.bounds.max.y) ||
+        near(body.position.x, hitbox(body).max.y) ||
         (goal !== undefined && goalY !== undefined && near(goal.x, goalY))
       );
     });
@@ -155,7 +167,7 @@ export class Navigator {
         continue;
       }
       const y = (id: number) => graph.byId.get(id)?.y ?? 0;
-      paths.moveTo(h.rigidBody.position.x, h.rigidBody.bounds.max.y);
+      paths.moveTo(h.rigidBody.position.x, hitbox(h.rigidBody).max.y);
       for (const move of follower.path) {
         paths.lineTo(move.takeoff, y(move.from)).lineTo(move.land, y(move.to));
       }
@@ -190,10 +202,11 @@ export function motionOf(
   game: HedgehogModeInterface
 ): Motion {
   const body = hog.rigidBody!;
+  const { min, max } = hitbox(body);
   const { gravity } = game.engine;
   return {
-    width: body.bounds.max.x - body.bounds.min.x,
-    height: body.bounds.max.y - body.bounds.min.y,
+    width: max.x - min.x,
+    height: max.y - min.y,
     speed: PATH_SPEED,
     jumpVelocity: hog.skinDefinition.jumpVelocity,
     maxJumps: Math.min(2, hog.skinDefinition.maxJumps),
@@ -209,7 +222,7 @@ export function hedgehogMover(hog: HedgehogActor): Mover {
       return hog.rigidBody!.position.x;
     },
     get feet() {
-      return hog.rigidBody!.bounds.max.y;
+      return hitbox(hog.rigidBody!).max.y;
     },
     get vy() {
       return hog.rigidBody!.velocity.y;
@@ -219,8 +232,11 @@ export function hedgehogMover(hog: HedgehogActor): Mover {
     },
     steer(vx: number) {
       hog.walkSpeed = vx;
-      if (vx !== 0) {
+      if (Math.abs(vx) >= TURN_SPEED) {
         hog.setDirection(vx < 0 ? "left" : "right");
+      } else if (vx !== 0) {
+        // Nudging onto a spot: keep facing the way he was going, or he
+        // flips back and forth on every pixel of correction.
       } else if (!hog.getGround() && !hog.isStaggered) {
         // Walking only ever sets a velocity, so letting go keeps drifting.
         // Steering onto a narrow landing needs a real stop.

@@ -47,7 +47,23 @@ describe("nav graph", () => {
   it("drops off an end, landing clear of where it came from", () => {
     const down = move(1, 0)!;
     expect(down.kind).toBe("drop");
-    expect(down.land < low.left || down.land > low.right).toBe(true);
+    // Clear of it by more than half a hog, or he stops with a toe on the end.
+    expect(
+      down.land < low.left - HOG.width / 2 ||
+        down.land > low.right + HOG.width / 2
+    ).toBe(true);
+  });
+
+  it("won't take off from an end the next button along is in the way of", () => {
+    // `step` is 8px higher and runs into `a`'s left end: his body hits it.
+    const a = { id: 1, left: 300, right: 400, y: 500 };
+    const step = { id: 2, left: 200, right: 301, y: 492 };
+    const high = { id: 3, left: 150, right: 250, y: 300 };
+    const g = buildNavGraph([GROUND, a, step, high], HOG);
+    expect(g.byId.get(1)!.left).toBe(301 + HOG.width / 2);
+    for (const m of g.movesFrom.get(1) ?? []) {
+      expect(m.takeoff).toBeGreaterThanOrEqual(301 + HOG.width / 2);
+    }
   });
 
   it("won't land somewhere a platform overhead would catch it first", () => {

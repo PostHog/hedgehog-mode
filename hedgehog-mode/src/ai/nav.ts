@@ -85,11 +85,18 @@ const MAX_STEPS = 400;
 const MAX_MOVES_PER_SURFACE = 12;
 
 /** Feet height above takeoff (up is +) after each 60Hz step, and its peak. */
+/**
+ * The second jump of a double goes just before the apex, px per step. At the
+ * apex platforms turn solid again (see Hedgehog's collision mask), and one
+ * the hog is jumping up through stops him dead with his head in it.
+ */
+export const SECOND_JUMP_VY = -1;
+
 export type Arc = { heights: number[]; peak: number; peakAt: number };
 
 /**
  * Walking off an edge (0 jumps), a jump, or a jump with a second one at the
- * apex. Steps the way Matter's Verlet integrator does.
+ * apex (just before it). Steps the way Matter's Verlet integrator does.
  */
 export function arc(motion: Motion, jumps: 0 | 1 | 2): Arc {
   const drag = 1 - motion.frictionAir;
@@ -100,7 +107,7 @@ export function arc(motion: Motion, jumps: 0 | 1 | 2): Arc {
   let peak = 0;
   let peakAt = 0;
   for (let step = 0; step < MAX_STEPS; step++) {
-    if (used < jumps && vy >= 0) {
+    if (used < jumps && vy >= SECOND_JUMP_VY) {
       vy = motion.jumpVelocity;
       used++;
     }
@@ -242,6 +249,9 @@ function bestMoves(
   } else {
     // Level or down: off one end of `a`, landing clear of it (or the hog
     // just comes back down on `a`). Walk off, or jump off for more reach.
+    // Land a little way past the end, not with a toe on it: the hog has to
+    // be clear of `a` to fall, and his steering stops a pixel or two short.
+    const clear = half + EDGE_MARGIN;
     for (const side of [-1, 1] as const) {
       const edge = side < 0 ? a.left : a.right;
       // Only the part of `b` past this end of `a`.
@@ -249,10 +259,10 @@ function bestMoves(
         side < 0
           ? [
               b.left + EDGE_MARGIN,
-              Math.min(b.right - EDGE_MARGIN, a.left - half),
+              Math.min(b.right - EDGE_MARGIN, a.left - clear),
             ]
           : [
-              Math.max(b.left + EDGE_MARGIN, a.right + half),
+              Math.max(b.left + EDGE_MARGIN, a.right + clear),
               b.right - EDGE_MARGIN,
             ];
       if (target[0] > target[1]) {
@@ -272,7 +282,7 @@ function bestMoves(
             : c.left < edge + motion.width && c.right > edge)
       );
       const fall = landingStep(arcs.fall, rise);
-      const land = clearLanding(a.y, edge + side * half, target);
+      const land = clearLanding(a.y, edge + side * clear, target);
       if (
         !blocked &&
         rise < -STEP &&
@@ -323,7 +333,36 @@ function bestMoves(
   return [best, through].filter((m): m is Move => m !== null);
 }
 
-export function buildNavGraph(surfaces: Surface[], motion: Motion): NavGraph {
+/**
+ * Cut the ends of each surface the hog can't stand on: the next button along,
+ * a few px higher, catches his body before he gets there. Left in, he walks
+ * to that end to take off and never arrives.
+ */
+function trimEnds(surfaces: Surface[], motion: Motion): Surface[] {
+  const half = motion.width / 2;
+  return surfaces.flatMap((a) => {
+    let { left, right } = a;
+    for (const c of surfaces) {
+      if (c === a || c.y <= a.y - motion.height || c.y >= a.y - STEP) {
+        continue;
+      }
+      // ponytail: ends only. One low over the middle would split `a` in two.
+      if (c.left - half < left + EDGE_MARGIN && c.right + half > left) {
+        left = Math.max(left, c.right + half);
+      }
+      if (c.right + half > right - EDGE_MARGIN && c.left - half < right) {
+        right = Math.min(right, c.left - half);
+      }
+    }
+    if (left >= right) {
+      return [];
+    }
+    return left === a.left && right === a.right ? [a] : [{ ...a, left, right }];
+  });
+}
+
+export function buildNavGraph(all: Surface[], motion: Motion): NavGraph {
+  const surfaces = trimEnds(all, motion);
   const arcs: Arcs = {
     fall: arc(motion, 0),
     jump: arc(motion, 1),
@@ -333,11 +372,11 @@ export function buildNavGraph(surfaces: Surface[], motion: Motion): NavGraph {
   const reach =
     motion.speed * (arcs.double ?? arcs.jump).heights.length + motion.width;
   const byHeight = [...surfaces].sort((p, q) => p.y - q.y);
-  const all: Move[] = [];
+  const found: Move[] = [];
   for (const a of surfaces) {
     for (const b of surfaces) {
       if (a !== b && Math.max(b.left - a.right, a.left - b.right) <= reach) {
-        all.push(...bestMoves(a, b, motion, arcs, byHeight));
+        found.push(...bestMoves(a, b, motion, arcs, byHeight));
       }
     }
   }
@@ -348,7 +387,9 @@ export function buildNavGraph(surfaces: Surface[], motion: Motion): NavGraph {
   const keep = new Set<Move>();
   for (const key of ["from", "to"] as const) {
     const groups = new Map<number, Move[]>();
-    all.forEach((m) => groups.set(m[key], [...(groups.get(m[key]) ?? []), m]));
+    found.forEach((m) =>
+      groups.set(m[key], [...(groups.get(m[key]) ?? []), m])
+    );
     groups.forEach((group) =>
       group
         .sort((x, y) => x.cost - y.cost)
@@ -356,7 +397,7 @@ export function buildNavGraph(surfaces: Surface[], motion: Motion): NavGraph {
         .forEach((m) => keep.add(m))
     );
   }
-  const moves = all.filter((m) => keep.has(m));
+  const moves = found.filter((m) => keep.has(m));
   const movesFrom = new Map<number, Move[]>();
   moves.forEach((m) =>
     movesFrom.set(m.from, [...(movesFrom.get(m.from) ?? []), m])

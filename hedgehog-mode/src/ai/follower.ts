@@ -3,6 +3,7 @@ import {
   Move,
   NavGraph,
   Place,
+  SECOND_JUMP_VY,
   surfaceBelow,
   surfaceUnder,
 } from "./nav";
@@ -101,7 +102,7 @@ export class PathFollower {
         if (
           move.kind === "double" &&
           this.jumpsThisMove === 1 &&
-          mover.vy >= 0
+          mover.vy >= SECOND_JUMP_VY
         ) {
           mover.jump();
           this.jumpsThisMove++;
@@ -131,7 +132,12 @@ export class PathFollower {
         mover.steer(0);
         return;
       }
-      this.steerFor(mover, move?.takeoff ?? this.goal.x);
+      // Past the takeoff (perched on a hog at the edge, say), that part's
+      // done: head for the landing, not back to the edge.
+      const past =
+        move &&
+        Math.sign(move.land - move.takeoff) * (mover.x - move.takeoff) >= 0;
+      this.steerFor(mover, past ? move.land : (move?.takeoff ?? this.goal.x));
       this.checkStuck(graph, mover);
       return;
     }
@@ -160,9 +166,12 @@ export class PathFollower {
       return;
     }
 
-    if (move.kind === "walk" || move.kind === "drop") {
-      // The landing is past the takeoff end, so heading for it walks off.
+    if (move.kind === "walk") {
       this.steerFor(mover, move.land);
+    } else if (move.kind === "drop") {
+      // Walk right off at full speed. Easing into the landing stops him with
+      // a toe still on the edge, and then he's going nowhere.
+      mover.steer(Math.sign(move.land - move.takeoff) * graph.motion.speed);
     } else if (Math.abs(move.takeoff - mover.x) > TAKEOFF) {
       this.steerFor(mover, move.takeoff);
     } else if (move.kind === "through") {
@@ -177,15 +186,16 @@ export class PathFollower {
 
   private plan(graph: NavGraph, mover: Mover): void {
     this.graph = graph;
-    this.jumpsThisMove = 0;
     this.windowSteps = 0;
     this.windowX = mover.x;
     const goal = this.goal;
     const on = surfaceUnder(graph, mover.x, mover.feet);
     if (!goal || !on) {
-      // Mid-air or on another hog: keep the old route, plan once we land.
+      // Mid-air or on another hog: keep the old route (and count of jumps, or
+      // a double never gets its second), plan once we land.
       return;
     }
+    this.jumpsThisMove = 0;
     const path = findPath(graph, { surface: on.id, x: mover.x }, goal);
     this.path = path ?? [];
     this.status = path ? "moving" : "unreachable";

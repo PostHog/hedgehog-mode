@@ -11,7 +11,7 @@ const VISIT_TRIES = 8;
 export class HedgehogActorAI {
   /** Walks him along planned routes. Hog Wars brains drive it too. */
   follower = new PathFollower();
-  private mover: ReturnType<typeof hedgehogMover>;
+  readonly mover: ReturnType<typeof hedgehogMover>;
   private visiting = false;
   private cancelNextAction?: () => void;
   private enabled = false;

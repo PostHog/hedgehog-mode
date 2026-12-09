@@ -258,14 +258,14 @@ export class HogWars implements GameElement {
 
   nearestPickup(
     hog: HedgehogActor,
-    accept: (kind: PickupKind) => boolean,
+    accept: (pickup: Pickup) => boolean,
     within: number
   ): Pickup | undefined {
     let best: Pickup | undefined;
     let bestDistance = within;
     for (const pickup of this.pickups) {
       const distance = pickup.distanceTo(hog);
-      if (accept(pickup.kind) && distance < bestDistance) {
+      if (accept(pickup) && distance < bestDistance) {
         best = pickup;
         bestDistance = distance;
       }
@@ -429,6 +429,7 @@ export class HogWars implements GameElement {
       this.game.removeElement(el)
     );
     this.weapons.clear();
+    this.brains.forEach((brain) => brain.release());
     this.brains.clear();
     this.overlay.destroy();
     this.game.removeElement(this);
@@ -514,6 +515,7 @@ export class HogWars implements GameElement {
     this.bots.delete(bot);
     this.weapons.get(bot)?.destroy();
     this.weapons.delete(bot);
+    this.brains.get(bot)?.release();
     this.brains.delete(bot);
     bot.heldItem = undefined;
     bot.onLethalDamage = undefined;

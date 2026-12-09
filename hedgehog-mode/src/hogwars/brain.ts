@@ -1,4 +1,6 @@
 import type { HedgehogActor } from "../actors/Hedgehog";
+import { surfaceBelow } from "../ai/nav";
+import { hitbox } from "../ai/navigator";
 import type { UpdateTicker } from "../types";
 import { gaussian, leadTarget, Vec } from "./aim";
 import type { Pickup } from "./pickups";
@@ -23,41 +25,51 @@ export const SKILLS = {
 
 const DECIDE_MS = 150;
 const WALK = 2;
-const HURRY = 2.6;
 const STRAFE = 1.4;
 // Below this much of its health a bot goes looking for pizza.
 const HUNGRY = 0.45;
 // Revenge: whoever hit us in the last few seconds becomes the target.
 const GRUDGE_MS = 3000;
+// Standing within this much height of the target, it's a fight on foot: hold
+// a distance band and strafe. Further up or down, take a path to them.
+const LEVEL = 60;
+// Back to chasing only once they're this far past the band, so a bot on the
+// edge of it doesn't flip between the two.
+const CHASE_SLACK = 1.15;
+// A pickup there's no way to gets left alone for this long.
+const SKIP_MS = 5000;
 
 type Goal =
   | { kind: "engage" }
   | { kind: "pickup"; pickup: Pickup }
-  | { kind: "wander"; x: number };
+  | { kind: "wander" };
 
 /**
- * Bot brain v0 (P1). Every frame it steers; every ~150ms it rethinks:
+ * Bot brain. Every frame it moves; every ~150ms it rethinks:
  *
  *   - target: whoever hit it recently, else whoever it's already fighting (if
  *     still close), else the nearest hog;
  *   - goal: pizza when hurt, a better weapon when it only has the gun, else
  *     fight, else wander;
- *   - fight: hold a distance band for its weapon, strafe, face the target, and
- *     shoot with lead plus aim error;
- *   - get unstuck by jumping, climb to things above by standing under them and
- *     jumping (one-way platforms let it through), and jump some incoming shots.
+ *   - getting anywhere (a pickup, a target up on a platform) is the path
+ *     follower's job, over the nav graph;
+ *   - fight: level with the target, hold a distance band for its weapon,
+ *     strafe, face them, and shoot with lead plus aim error. Jump some
+ *     incoming shots.
  *
- * ponytail: no pathfinding or line of sight yet. That's P2: a nav graph over
- * the platforms, with utility-scored behaviours.
+ * ponytail: no line of sight or utility scoring yet (the rest of P2).
  */
 export class Brain {
   private target?: HedgehogActor;
-  private goal: Goal = { kind: "wander", x: 0 };
+  private goal: Goal = { kind: "wander" };
   private nextDecisionAt = 0;
   private strafe: -1 | 0 | 1 = 0;
   private strafeUntil = 0;
   private lastX = 0;
   private stuckFor = 0;
+  // Whether the path follower is doing the walking.
+  private following = false;
+  private skipped = new WeakMap<Pickup, number>();
 
   constructor(
     private session: HogWars,
@@ -78,33 +90,87 @@ export class Brain {
     }
 
     switch (this.goal.kind) {
-      case "pickup":
-        if (!this.session.pickups.has(this.goal.pickup)) {
+      case "pickup": {
+        const { pickup } = this.goal;
+        if (!this.session.pickups.has(pickup)) {
           this.nextDecisionAt = 0;
-          break;
+        } else if (!this.follow()) {
+          this.skipped.set(pickup, now + SKIP_MS);
+          this.nextDecisionAt = 0;
         }
-        this.moveToward(this.goal.pickup.position, HURRY);
         break;
+      }
       case "engage":
         this.engage();
         break;
       case "wander":
-        if (Math.abs(this.goal.x - this.me.x) < 20) {
-          this.goal.x = Math.random() * window.innerWidth;
+        if (!this.follow() || this.hog.ai.follower.status === "arrived") {
+          this.wander();
         }
-        this.moveToward({ x: this.goal.x, y: this.me.y }, WALK);
         break;
     }
-    this.unstick(ticker);
+    if (!this.following) {
+      this.unstick(ticker);
+    }
+  }
+
+  /** Out of the fight: let go of the route, so nothing else inherits it. */
+  release(): void {
+    this.stopFollowing();
   }
 
   private get me(): Vec {
     return this.hog.rigidBody!.position;
   }
 
+  private get graph() {
+    return this.hog.nav.forHog(this.hog);
+  }
+
+  /** Plan a route to `point` (replanning only if it moved much). */
+  private goTo(point: Vec): void {
+    this.following = true;
+    this.hog.ai.follower.goTo(this.graph, this.hog.ai.mover, point);
+  }
+
+  /** Another step along the route. False when there's no way there. */
+  private follow(): boolean {
+    const follower = this.hog.ai.follower;
+    this.following = true;
+    follower.update(this.graph, this.hog.ai.mover);
+    return follower.status !== "unreachable";
+  }
+
+  private stopFollowing(): void {
+    if (this.following) {
+      this.following = false;
+      this.hog.ai.follower.stop(this.hog.ai.mover);
+    }
+  }
+
+  /** Feet of a hog, for routes to wherever it's standing. */
+  private feet(hog: HedgehogActor): Vec {
+    return { x: hog.rigidBody!.position.x, y: hitbox(hog.rigidBody!).max.y };
+  }
+
+  /** The height of what a hog's standing on, or over (it might be jumping). */
+  private floorOf(hog: HedgehogActor): number {
+    const { x, y } = this.feet(hog);
+    return surfaceBelow(this.graph, x, y - 6)?.y ?? y;
+  }
+
+  private wander(): void {
+    const places = this.graph.surfaces.filter((s) => s.right - s.left > 20);
+    const s = places[Math.floor(Math.random() * places.length)];
+    if (s) {
+      this.goTo({ x: s.left + Math.random() * (s.right - s.left), y: s.y });
+    }
+  }
+
   private decide(): void {
     const session = this.session;
     const me = this.me;
+    const now = session.game.clock.now;
     const others = session.aliveCombatants.filter((h) => h !== this.hog);
     const distance = (h: HedgehogActor) =>
       Math.hypot(
@@ -116,7 +182,7 @@ export class Brain {
     const holdGrudge =
       grudge &&
       !grudge.hog.isDead &&
-      session.game.clock.now - grudge.at < GRUDGE_MS &&
+      now - grudge.at < GRUDGE_MS &&
       others.includes(grudge.hog);
     if (holdGrudge) {
       this.target = grudge.hog;
@@ -129,19 +195,37 @@ export class Brain {
     }
 
     const weapon = session.weaponOf(this.hog);
+    const reachable = (p: Pickup) => (this.skipped.get(p) ?? 0) < now;
     const pizza =
       this.hog.health < session.maxHealthOf(this.hog) * HUNGRY &&
-      session.nearestPickup(this.hog, (kind) => kind === "pizza", 900);
+      session.nearestPickup(
+        this.hog,
+        (p) => p.kind === "pizza" && reachable(p),
+        900
+      );
     const upgrade =
       weapon?.kind === session.defaultWeaponOf(this.hog) &&
-      session.nearestPickup(this.hog, (kind) => kind !== "pizza", 650);
+      session.nearestPickup(
+        this.hog,
+        (p) => p.kind !== "pizza" && reachable(p),
+        650
+      );
     const wanted = pizza || upgrade;
     if (wanted) {
       this.goal = { kind: "pickup", pickup: wanted };
+      this.goTo(wanted.position);
     } else if (this.target) {
+      if (this.goal.kind !== "engage") {
+        this.stopFollowing();
+      }
       this.goal = { kind: "engage" };
+      if (this.following) {
+        // Chasing: they've moved since.
+        this.goTo(this.feet(this.target));
+      }
     } else if (this.goal.kind !== "wander") {
-      this.goal = { kind: "wander", x: Math.random() * window.innerWidth };
+      this.goal = { kind: "wander" };
+      this.wander();
     }
 
     this.maybeDodge();
@@ -161,24 +245,32 @@ export class Brain {
     const [near, far] = weapon.definition.range;
     const now = this.session.game.clock.now;
 
-    if (Math.abs(dx) > far) {
-      this.hog.walkSpeed = Math.sign(dx) * WALK;
-    } else if (Math.abs(dx) < near) {
-      this.hog.walkSpeed = -Math.sign(dx) * WALK;
-    } else {
-      if (now > this.strafeUntil) {
-        this.strafe = ([-1, 0, 1] as const)[Math.floor(Math.random() * 3)];
-        this.strafeUntil = now + 400 + Math.random() * 800;
+    const level =
+      Math.abs(this.floorOf(target) - this.floorOf(this.hog)) < LEVEL;
+    const band = this.following ? far : far * CHASE_SLACK;
+    if (!level || Math.abs(dx) > band) {
+      // Go and get them, by the path. No way there: fight from here.
+      if (!this.following) {
+        this.goTo(this.feet(target));
       }
-      this.hog.walkSpeed = this.strafe * STRAFE;
+      if (!this.follow()) {
+        this.hog.walkSpeed = 0;
+      }
+    } else {
+      this.stopFollowing();
+      if (Math.abs(dx) < near) {
+        this.hog.walkSpeed = -Math.sign(dx) * WALK;
+      } else {
+        if (now > this.strafeUntil) {
+          this.strafe = ([-1, 0, 1] as const)[Math.floor(Math.random() * 3)];
+          this.strafeUntil = now + 400 + Math.random() * 800;
+        }
+        this.hog.walkSpeed = this.strafe * STRAFE;
+      }
     }
-    // Face them even while backing off or strafing: it walks backwards.
+    // Face them even while backing off, strafing or chasing: it walks
+    // backwards.
     this.hog.setDirection(dx < 0 ? "left" : "right");
-
-    // They're up on something: get under them and jump.
-    if (dy < -120 && Math.abs(dx) < 250) {
-      this.climb(dy);
-    }
 
     const definition = weapon.definition;
     const aim =
@@ -204,38 +296,6 @@ export class Brain {
       x: me.x + dx * Math.cos(angle) - dy * Math.sin(angle),
       y: me.y + dx * Math.sin(angle) + dy * Math.cos(angle),
     };
-  }
-
-  private moveToward(point: Vec, speed: number): void {
-    const dx = point.x - this.me.x;
-    const dy = point.y - this.me.y;
-    if (Math.abs(dx) > 12) {
-      this.hog.walkSpeed = Math.sign(dx) * speed;
-      this.hog.setDirection(dx < 0 ? "left" : "right");
-    } else {
-      this.hog.walkSpeed = 0;
-    }
-    if (dy < -50 && Math.abs(dx) < 90) {
-      this.climb(dy);
-    }
-  }
-
-  /**
-   * Jump toward something above. Platforms are one-way, so standing under one
-   * and jumping goes straight through it; the second jump goes at the apex of
-   * the first, when it's needed for the height.
-   */
-  private climb(dy: number): void {
-    const body = this.hog.rigidBody!;
-    if (this.hog.getGround() && body.velocity.y > -0.5) {
-      this.hog.jump();
-    } else if (
-      dy < -40 &&
-      this.hog.jumps < 2 &&
-      Math.abs(body.velocity.y) < 1.5
-    ) {
-      this.hog.jump();
-    }
   }
 
   /** Jump a shot that's about to hit us, if we're quick enough to notice. */

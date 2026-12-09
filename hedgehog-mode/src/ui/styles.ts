@@ -218,6 +218,17 @@ export const styles = `
     transition: width 150ms;
   }
 
+  .HogWarsHUD__difficulty {
+    display: flex;
+    gap: 2px;
+  }
+
+  .HogWarsHUD__difficulty .Button {
+    flex: 1;
+    padding: 2px 4px;
+    font-size: 11px;
+  }
+
   .HogWarsHUD__leaders {
     margin: 0;
     padding-left: 20px;

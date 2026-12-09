@@ -1,4 +1,5 @@
 import { uniqueId } from "./misc/utils";
+import type { HogWarsDifficulty } from "./hogwars/difficulty";
 import { HedgehogActor } from "./actors/Hedgehog";
 import type {
   HedgehogActorOptions,
@@ -70,6 +71,11 @@ export class GameStateManager {
       }
     });
 
+    this.persistState();
+  }
+
+  setHogWarsDifficulty(difficulty: HogWarsDifficulty) {
+    this.state.hogWarsDifficulty = difficulty;
     this.persistState();
   }
 

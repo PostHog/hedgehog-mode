@@ -33,6 +33,8 @@ export class Actor implements GameElement {
   public isDragging = false;
   public isFlammable = false;
   protected currentAnimation?: AvailableAnimations;
+  // Frames per step at normal game speed; update() scales it by the game's.
+  private animationSpeed = 0.5;
   protected connectedElements: GameElement[] = [];
   protected collisionFilter: Matter.ICollisionFilter = DEFAULT_COLLISION_FILTER;
   collisionFilterOverride?: Matter.ICollisionFilter;
@@ -145,8 +147,9 @@ export class Actor implements GameElement {
     }
     const sprite = this.sprite!;
 
+    this.animationSpeed = options.animationSpeed ?? 0.5;
     sprite.animationSpeed =
-      this.game.engine.timing.timeScale * (options.animationSpeed ?? 0.5);
+      this.game.engine.timing.timeScale * this.animationSpeed;
 
     if (this.currentAnimation === animation && !options.reset) {
       return;
@@ -268,6 +271,13 @@ export class Actor implements GameElement {
   }
 
   update(_ticker: UpdateTicker): void {
+    // Sprites animate on the real-time ticker. Follow the game's speed every
+    // frame, or one started in slow-mo stays slow (and keeps going when paused).
+    if (this.sprite) {
+      this.sprite.animationSpeed =
+        this.game.engine.timing.timeScale * this.animationSpeed;
+    }
+
     // Apply the collision filter override if it exists
     this.rigidBody!.collisionFilter.mask =
       this.collisionFilterOverride?.mask ?? this.collisionFilter.mask;

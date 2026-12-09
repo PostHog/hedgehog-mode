@@ -89,7 +89,10 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
   - Jump when stuck or when a shot is incoming. Aim error scales with difficulty.
 - [x] **HUD.** You vs everyone tally (your KOs vs times you got KO'd), top-3 leaderboard, a
       health bar, current weapon and ammo (as text: the 80px weapon frames are unreadable as
-      icons), and a ceasefire button.
+      icons), a ceasefire button, and a difficulty toggle: easy, medium, hard and impossible
+      are 5, 10, 20 and 100 bots. It works mid-fight and is remembered in the game state.
+- [x] **Exits.** Knocked-out hogs play the full death animation and ghost before they respawn.
+      At the ceasefire (or when the difficulty drops) bots wave goodbye and fade out.
 - [x] **Input.** Click to fire at the mouse, facing it. `f` also fires. The `fff` cheat is off
       during a fight.
 

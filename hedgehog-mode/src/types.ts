@@ -15,6 +15,7 @@ import type { GameClock } from "./misc/clock";
 import type { Navigator } from "./ai/navigator";
 import type { EventBus, GameEvents } from "./misc/events";
 import type { HogWars } from "./hogwars";
+import type { HogWarsDifficulty } from "./hogwars/difficulty";
 
 export type { HedgehogActor, HedgehogActorOptions };
 
@@ -36,6 +37,8 @@ export type GameElement = {
 
 export type HedgehogModeGameState = {
   options: HedgehogActorOptions;
+  /** The last Hog Wars difficulty picked. */
+  hogWarsDifficulty?: HogWarsDifficulty;
 };
 
 export type HedgehogModeConfig = {

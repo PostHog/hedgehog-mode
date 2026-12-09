@@ -250,7 +250,7 @@ export class HedgehogActor extends Actor {
       ...options,
     });
     this.sprite!.filters = [this.filter];
-    this.sprite!.alpha = this.skinDefinition.spriteAlpha;
+    this.sprite!.alpha = this.skinDefinition.spriteAlpha * this.fade;
   }
 
   // The skin whose sprites he's drawn with. Skins we don't know (e.g. a stale
@@ -535,8 +535,9 @@ export class HedgehogActor extends Actor {
   }
 
   /**
-   * Go down like destroy() does, but come back: the same actor, outfit and all,
-   * dropped in from the top after `downtimeMs` of game time. Saved friends (and
+   * Go down like destroy() does, death animation and ghost and all, but come
+   * back: the same actor, outfit and all, dropped in from the top `downtimeMs`
+   * of game time after the ghost. Saved friends (and
    * you) are the same objects the state manager and customization hold, so they
    * have to survive a round of Hog Wars rather than be replaced.
    */
@@ -566,12 +567,49 @@ export class HedgehogActor extends Actor {
         }
         this.game.spawnHedgehogGhost(this.rigidBody!.position);
         this.sprite!.visible = false;
+        // Timed from here, not the hit: a revive mid-animation cut the death
+        // short and skipped the ghost.
+        this.cancelRevive = this.game.clock.after(downtimeMs, () => {
+          this.revive();
+          onRevive?.();
+        });
       },
     });
     this.knockedOutOutfit = outfit;
-    this.cancelRevive = this.game.clock.after(downtimeMs, () => {
-      this.revive();
-      onRevive?.();
+  }
+
+  /** On the way out via waveGoodbye(): nobody should pick him for anything. */
+  get isLeaving(): boolean {
+    return this.leaving;
+  }
+  private leaving = false;
+  // How faded out he is, on top of the skin's own alpha. A field rather than
+  // tweening sprite.alpha: updateSprite (every frame, falling) resets that.
+  private fade = 1;
+
+  /**
+   * A polite exit: stop, wave a few times while fading out, then go. Hog Wars
+   * sends its bots off like this at the ceasefire.
+   */
+  waveGoodbye(): void {
+    if (this.leaving || this.isDead || !this.sprite) {
+      return;
+    }
+    this.leaving = true;
+    this.ai.enable(false);
+    this.walkSpeed = 0;
+    this.updateSprite("wave", { reset: true, loop: true });
+    // A wave is ~0.9s (26 frames at half speed): one, then two more fading.
+    // gsap runs on game time, so a pause holds the goodbye too.
+    gsap.to(this, {
+      fade: 0,
+      delay: 0.9,
+      duration: 1.8,
+      ease: "power1.in",
+      onUpdate: () => {
+        this.sprite!.alpha = this.skinDefinition.spriteAlpha * this.fade;
+      },
+      onComplete: () => this.game.removeElement(this),
     });
   }
 
@@ -693,6 +731,9 @@ export class HedgehogActor extends Actor {
       this.updateSprite("fall");
     } else if (this.posing) {
       // Hold the current frame until the flourish finishes.
+    } else if (this.leaving) {
+      // Keep waving, including after landing from a fall.
+      this.updateSprite("wave");
     } else if (Math.abs(this.rigidBody!.velocity.x) > 0.1) {
       // If horizontal movement is noticeable then walk
       this.updateSprite("walk");

@@ -5,6 +5,7 @@ export {
 export { HedgeHogMode } from "./hedgehog-mode";
 export * from "./types";
 export type { GameEvents, HogWarsStatus } from "./misc/events";
+export type { HogWarsDifficulty } from "./hogwars/difficulty";
 
 export type {
   HedgehogActorOptions,

@@ -1,6 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { HedgeHogMode } from "../../hedgehog-mode";
 import type { HogWars } from "../../hogwars";
+import {
+  HOG_WARS_DIFFICULTIES,
+  HogWarsDifficulty,
+} from "../../hogwars/difficulty";
 import { Button } from "./Button";
 
 /** The running Hog Wars session, if any. Type-only import: no chunk pulled in. */
@@ -99,6 +103,20 @@ function Scoreboard({
           ))}
         </ol>
       )}
+      <div className="HogWarsHUD__difficulty">
+        {(Object.keys(HOG_WARS_DIFFICULTIES) as HogWarsDifficulty[]).map(
+          (level) => (
+            <Button
+              key={level}
+              active={s.difficulty === level}
+              title={`${HOG_WARS_DIFFICULTIES[level]} bots`}
+              onClick={() => session.setDifficulty(level)}
+            >
+              {level}
+            </Button>
+          )
+        )}
+      </div>
       <Button onClick={() => game.stopHogWars()}>Ceasefire</Button>
     </div>
   );

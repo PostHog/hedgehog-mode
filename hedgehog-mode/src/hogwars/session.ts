@@ -15,6 +15,7 @@ import type {
 } from "../types";
 import type { HogWarsStatus } from "../misc/events";
 import type { Vec } from "./aim";
+import { HOG_WARS_DIFFICULTIES, HogWarsDifficulty } from "./difficulty";
 import { Brain, SKILLS } from "./brain";
 import { Pickup, PickupKind } from "./pickups";
 import {
@@ -31,7 +32,6 @@ import {
 import { Scoreboard, ScoreLine } from "./scoreboard";
 import { Weapon, WEAPONS, WeaponKind } from "./weapons";
 
-const BOTS = 5;
 // Share of bots that drop in at double size. Giants rampage like the `giant`
 // cheat's, so whatever they land on gets knocked off the page.
 const GIANT_CHANCE = 0.2;
@@ -42,10 +42,12 @@ const GIANT = {
   weapon: "bazooka" as WeaponKind,
   cooldownScale: 2,
 };
-const RESPAWN_MS = 3000;
-// Before the fight: the bots drop in for this long, then a countdown from
-// this many seconds, then it's on.
+// After the death animation (~3.5s) and its ghost.
+const RESPAWN_MS = 1500;
+// Before the fight: the bots drop in for this long (the first after a beat),
+// then a countdown from this many seconds, then it's on.
 const DROP_IN_MS = 1600;
+const FIRST_BOT_MS = 300;
 const COUNTDOWN_FROM = 3;
 const PICKUP_EVERY_MS = 3500;
 const MAX_PICKUPS = 5;
@@ -92,6 +94,7 @@ export type HogWarsSnapshot = {
   /** Null for infinite. */
   ammo: number | null;
   knockedOut: boolean;
+  difficulty: HogWarsDifficulty;
   phase: HogWarsStatus["phase"];
   countdown?: number;
 };
@@ -132,22 +135,21 @@ export class HogWars implements GameElement {
   private slowMo?: { from: number; startedAt: number };
   private phase: HogWarsStatus["phase"] = "ready";
   private countdown?: number;
+  private level: HogWarsDifficulty;
+  private nextBotAt: number;
 
   constructor(readonly game: HedgehogModeInterface) {
     const { gravity } = game.engine;
     this.gravity = gravity.y * gravity.scale * STEP_MS * STEP_MS;
+    this.level = game.stateManager?.getState().hogWarsDifficulty ?? "medium";
+    this.nextBotAt = game.clock.now + FIRST_BOT_MS;
     this.snapshot = this.buildSnapshot();
     game.elements.push(this);
     game.app.stage.addChild(this.overlay);
     this.enlistNewcomers();
     this.teardown.push(this.listenToMouse());
 
-    // The bots drop in, everyone gets a countdown, then it's on.
-    for (let i = 0; i < BOTS; i++) {
-      this.teardown.push(
-        game.clock.after(300 + i * 250, () => this.spawnBot())
-      );
-    }
+    // The bots drop in (see `updateBots`), a countdown, then it's on.
     for (let n = COUNTDOWN_FROM; n > 0; n--) {
       this.teardown.push(
         game.clock.after(DROP_IN_MS + (COUNTDOWN_FROM - n) * 1000, () =>
@@ -209,6 +211,18 @@ export class HogWars implements GameElement {
   /** Where the round is up to, as the `hogwars` event reports it. */
   get status(): HogWarsStatus {
     return { active: true, phase: this.phase, countdown: this.countdown };
+  }
+
+  /** How many bots there are: see HOG_WARS_DIFFICULTIES. Remembered. */
+  get difficulty(): HogWarsDifficulty {
+    return this.level;
+  }
+
+  /** Mid-fight too: extra bots poof, missing ones drop in. */
+  setDifficulty(difficulty: HogWarsDifficulty): void {
+    this.level = difficulty;
+    this.game.stateManager?.setHogWarsDifficulty(difficulty);
+    this.changed();
   }
 
   /** Past the countdown: weapons fire and the bots think. */
@@ -374,6 +388,7 @@ export class HogWars implements GameElement {
 
   update(ticker: UpdateTicker): void {
     this.updateSlowMo();
+    this.updateBots();
     this.enlistNewcomers();
     if (this.fighting) {
       this.brains.forEach((brain) => brain.update(ticker));
@@ -409,12 +424,7 @@ export class HogWars implements GameElement {
       hog.health = HEDGEHOG_MAX_HEALTH;
       hog.ai.enable(hog.options.ai_enabled ?? true);
     }
-    for (const bot of this.bots) {
-      if (!bot.isDead) {
-        this.game.spawnHedgehogGhost(bot.rigidBody!.position);
-      }
-      this.game.removeElement(bot);
-    }
+    this.bots.forEach((bot) => this.dismiss(bot));
     [...this.projectiles, ...this.pickups].forEach((el) =>
       this.game.removeElement(el)
     );
@@ -450,7 +460,12 @@ export class HogWars implements GameElement {
       }
     }
     for (const hog of hogs) {
-      if (this.weapons.has(hog) || hog.isDead || !hog.rigidBody) {
+      if (
+        this.weapons.has(hog) ||
+        hog.isDead ||
+        hog.isLeaving ||
+        !hog.rigidBody
+      ) {
         continue;
       }
       hog.health = this.maxHealthOf(hog);
@@ -472,6 +487,42 @@ export class HogWars implements GameElement {
       BOT_NAMES.find((name) => !taken.has(name)) ??
       `hog #${this.names.size + 1}`
     );
+  }
+
+  /**
+   * As many bots as the difficulty says: drop missing ones in, the whole lot
+   * over the drop-in however many that is, and poof any extras.
+   */
+  private updateBots(): void {
+    const target = HOG_WARS_DIFFICULTIES[this.level];
+    const now = this.game.clock.now;
+    if (this.bots.size >= target) {
+      // Don't bank spawns while full, or raising it drops them all at once.
+      this.nextBotAt = Math.max(this.nextBotAt, now);
+      [...this.bots].slice(target).forEach((bot) => this.dismiss(bot));
+      return;
+    }
+    const every = (DROP_IN_MS - FIRST_BOT_MS) / target;
+    while (this.bots.size < target && now >= this.nextBotAt) {
+      this.spawnBot();
+      this.nextBotAt += every;
+    }
+  }
+
+  /** Send a bot off: out of the fight now, waving goodbye on its way out. */
+  private dismiss(bot: HedgehogActor): void {
+    this.bots.delete(bot);
+    this.weapons.get(bot)?.destroy();
+    this.weapons.delete(bot);
+    this.brains.delete(bot);
+    bot.heldItem = undefined;
+    bot.onLethalDamage = undefined;
+    if (bot.isDead) {
+      // Mid-death or already a ghost: it's gone as far as anyone can tell.
+      this.game.removeElement(bot);
+    } else {
+      bot.waveGoodbye();
+    }
   }
 
   private spawnBot(): void {
@@ -496,8 +547,8 @@ export class HogWars implements GameElement {
       const by = killer && killer !== hog ? this.names.get(killer) : "yourself";
       this.game.gameUI?.flash({
         actor: hog,
-        words: [`knocked out by ${by}. back in 3...`],
-        duration: RESPAWN_MS,
+        words: [`knocked out by ${by}. back in a sec...`],
+        duration: 3500 + RESPAWN_MS,
       });
     }
     this.lastAttacker.delete(hog);
@@ -707,6 +758,7 @@ export class HogWars implements GameElement {
       weapon: weapon?.kind ?? null,
       ammo: weapon && Number.isFinite(weapon.ammo) ? weapon.ammo : null,
       knockedOut: !!player?.isDead,
+      difficulty: this.level,
       phase: this.phase,
       countdown: this.countdown,
     };

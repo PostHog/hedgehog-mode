@@ -143,6 +143,34 @@ for (const route of ROUTES) {
         )
         .toBe(before + 5);
 
+      // Hog Wars is a lazy chunk with draw paths of its own: Graphics tracers, flashes and
+      // health bars, explosions, held weapons, pickups. Fire every weapon, blow something
+      // up, and let the bots (which spawn and pick fights on their own) run for a bit.
+      const fired = await page.evaluate(async () => {
+        const game = window.__game!;
+        const wars = await game.startHogWars();
+        const hogs = game.getAllHedgehogs();
+        (["gun", "bazooka", "grenade"] as const).forEach((kind, i) => {
+          const owner = hogs[i];
+          const { x, y } = owner.rigidBody!.position;
+          wars!.equip(owner, kind);
+          wars!.spawnProjectile(
+            owner,
+            kind,
+            { x, y: y - 40 },
+            { x: 10, y: -4 }
+          );
+        });
+        wars!.explode({ x: 300, y: 300 }, "bazooka", hogs[0]);
+        return wars!.projectiles.size;
+      });
+      expect(fired, "hog wars fired nothing").toBeGreaterThan(0);
+      await page.waitForTimeout(2500);
+      expect(
+        await page.evaluate(() => window.__game!.getAllHedgehogs().length),
+        "hog wars spawned no bots"
+      ).toBeGreaterThan(before + 5);
+
       // The render loop has to still be ticking; a frozen first frame would pass every check
       // above.
       const first = await page.screenshot();

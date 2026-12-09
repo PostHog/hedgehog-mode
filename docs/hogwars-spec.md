@@ -95,8 +95,9 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
 
 ### P2: AI v2 (the merge milestone)
 
-- **Perception** (throttled): line of sight via `Matter.Query.ray`, threats predicted along
-  projectile paths, and a blackboard per bot.
+- **Perception** (throttled): line of sight with `segmentHitsBox`, the same swept test shots
+  already use (cheaper than `Matter.Query.ray`, and it says where the line is blocked), threats
+  predicted along projectile paths, and a blackboard per bot.
 - **Decisions:** utility-scored behaviours with hysteresis: Wander, Emote, SeekPickup, Engage,
   Chase, Dodge, Retreat. Personality and difficulty are data.
 - **Navigation:** a platform graph. Nodes are walkable surfaces. Edges are walk, drop, jump and

@@ -84,6 +84,7 @@ export class HedgehogActor extends Actor {
   // Holds the worn accessories. A sibling of `sprite` (pinned to it each frame)
   // rather than its child, because a child can't escape the body's colour
   // filter and a coloured accessory has to: a red beret on a blue hedgehog.
+  // Only used when needed (see syncAccessories); otherwise they're on the body.
   private accessoryLayer?: Container;
   // Filters of rainbow accessories, re-hued each frame like the body.
   private rainbowAccessoryFilters: ColorMatrixFilter[] = [];
@@ -882,7 +883,18 @@ export class HedgehogActor extends Actor {
   }
 
   private syncAccessories(): void {
-    if (!this.accessoryLayer) {
+    Object.values(this.accessorySprites).forEach((sprite) => sprite.destroy());
+    this.accessorySprites = {};
+    this.rainbowAccessoryFilters = [];
+    this.accessoryOffsetY = {};
+
+    const worn = wornAccessories(this.options.accessories);
+    // Every filter is its own render pass, and a hundred hogs at one pass per
+    // accessory is a slideshow. So when nothing needs the layer (no accessory
+    // with its own colour, no flag to sit between body and accessories) they
+    // ride on the body instead and share its one colour pass.
+    const onBody = !this.options.flag && worn.every(({ color }) => !color);
+    if (!onBody && !this.accessoryLayer) {
       // Straight above the body. The flag is also inserted there later, so it
       // ends up between the two: under the accessories, as in StaticHedgehog.
       this.accessoryLayer = new Container();
@@ -892,64 +904,60 @@ export class HedgehogActor extends Actor {
         stage.getChildIndex(this.sprite!) + 1
       );
     }
-    this.accessoryLayer.removeChildren().forEach((sprite) => {
-      sprite.destroy();
-    });
-    this.accessorySprites = {};
-    this.rainbowAccessoryFilters = [];
-    this.accessoryOffsetY = {};
 
-    wornAccessories(this.options.accessories).forEach(
-      ({ id: accessory, color }) => {
-        const frameName = accessoryFrameName(this.options.skin, accessory);
-        const frame = this.game.spritesManager.getSpriteFrames(
-          frameName as AvailableSpriteFrames
-        );
+    worn.forEach(({ id: accessory, color }) => {
+      const frameName = accessoryFrameName(this.options.skin, accessory);
+      const frame = this.game.spritesManager.getSpriteFrames(
+        frameName as AvailableSpriteFrames
+      );
 
-        if (!frame) {
-          this.game.log("Frame not found!", frameName);
-          return;
-        }
-
-        const sprite = new Sprite(frame);
-        this.accessorySprites[accessory] = sprite;
-        // Uncoloured accessories take the hedgehog's colour, as they always have
-        // (and skip the filter pass entirely when there's no colour to take).
-        if (color) {
-          const filter = new ColorMatrixFilter();
-          applyAccessoryColor(filter, color, this.hue);
-          if (color === "rainbow") {
-            this.rainbowAccessoryFilters.push(filter);
-          }
-          sprite.filters = [filter];
-        } else {
-          sprite.filters = this.options.color ? [this.filter] : [];
-        }
-        this.accessoryLayer!.addChild(sprite);
-
-        const anchor = this.skinDefinition.accessoryAnchor ?? {
-          x: 0.5,
-          y: 0.5,
-        };
-
-        // A spinning accessory pivots on its own centre, then shifts back by
-        // the difference so it still lands where the skin anchor would have
-        // put it.
-        const spinAnchor = getAccessoryInfo(accessory).spinAnchor;
-        if (!spinAnchor) {
-          sprite.anchor.set(anchor.x, anchor.y);
-          return;
-        }
-
-        sprite.anchor.set(spinAnchor.x, spinAnchor.y);
-        this.accessoryOffsetY[accessory] =
-          (spinAnchor.y - anchor.y) * frame.height;
-        sprite.position.set(
-          (spinAnchor.x - anchor.x) * frame.width,
-          this.accessoryOffsetY[accessory]
-        );
+      if (!frame) {
+        this.game.log("Frame not found!", frameName);
+        return;
       }
-    );
+
+      const sprite = new Sprite(frame);
+      this.accessorySprites[accessory] = sprite;
+      // Uncoloured accessories take the hedgehog's colour, as they always have
+      // (and skip the filter pass entirely when there's no colour to take).
+      if (onBody) {
+        // The body's filter already colours its children.
+        this.sprite!.addChild(sprite);
+      } else if (color) {
+        const filter = new ColorMatrixFilter();
+        applyAccessoryColor(filter, color, this.hue);
+        if (color === "rainbow") {
+          this.rainbowAccessoryFilters.push(filter);
+        }
+        sprite.filters = [filter];
+        this.accessoryLayer!.addChild(sprite);
+      } else {
+        sprite.filters = this.options.color ? [this.filter] : [];
+        this.accessoryLayer!.addChild(sprite);
+      }
+
+      const anchor = this.skinDefinition.accessoryAnchor ?? {
+        x: 0.5,
+        y: 0.5,
+      };
+
+      // A spinning accessory pivots on its own centre, then shifts back by
+      // the difference so it still lands where the skin anchor would have
+      // put it.
+      const spinAnchor = getAccessoryInfo(accessory).spinAnchor;
+      if (!spinAnchor) {
+        sprite.anchor.set(anchor.x, anchor.y);
+        return;
+      }
+
+      sprite.anchor.set(spinAnchor.x, spinAnchor.y);
+      this.accessoryOffsetY[accessory] =
+        (spinAnchor.y - anchor.y) * frame.height;
+      sprite.position.set(
+        (spinAnchor.x - anchor.x) * frame.width,
+        this.accessoryOffsetY[accessory]
+      );
+    });
     this.pinAccessoryLayer();
   }
 

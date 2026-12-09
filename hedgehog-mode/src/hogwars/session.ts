@@ -13,12 +13,13 @@ import type {
   HedgehogModeInterface,
   UpdateTicker,
 } from "../types";
-import { leadTarget, pickAimTarget, Vec } from "./aim";
+import type { Vec } from "./aim";
 import { Brain, SKILLS } from "./brain";
 import { Pickup, PickupKind } from "./pickups";
 import {
   blast,
   distanceToBounds,
+  muzzleFlash,
   Grenade,
   popText,
   Projectile,
@@ -38,9 +39,6 @@ const PIZZA_HEALS = 40;
 // long in real time, easing back to full speed over the second half.
 const SLOWMO_SPEED = 0.25;
 const SLOWMO_MS = 1200;
-// Aim assist: how far either side of facing, and how far away, it looks.
-const ASSIST_CONE = (35 * Math.PI) / 180;
-const ASSIST_RANGE = 900;
 const PICKUP_WEIGHTS: [PickupKind, number][] = [
   ["bazooka", 3],
   ["grenade", 3],
@@ -111,7 +109,8 @@ export class HogWars implements GameElement {
   private listeners = new Set<() => void>();
   private snapshot: HogWarsSnapshot;
   private dirty = true;
-  private playerTarget?: HedgehogActor;
+  /** Where the mouse is: the player aims at it and faces it. */
+  private mouse?: Vec;
   private stopped = false;
   private slowMo?: { from: number; startedAt: number };
 
@@ -122,6 +121,7 @@ export class HogWars implements GameElement {
     game.elements.push(this);
     game.app.stage.addChild(this.overlay);
     this.enlistNewcomers();
+    this.teardown.push(this.listenToMouse());
 
     for (let i = 0; i < BOTS; i++) {
       this.teardown.push(
@@ -159,8 +159,8 @@ export class HogWars implements GameElement {
       words: [
         { text: "hog wars.", style: { fontWeight: "bold", color: "red" } },
         "everyone vs everyone.",
-        { text: "space", style: { fontWeight: "bold" } },
-        "to fire (w jumps), grab stuff off the page. type",
+        { text: "click", style: { fontWeight: "bold" } },
+        "to fire, grab stuff off the page. type",
         { text: "hogwars", style: { color: "red" } },
         "again to call a ceasefire",
       ],
@@ -221,6 +221,9 @@ export class HogWars implements GameElement {
         : new Shot(this, owner, kind, at, velocity);
     this.projectiles.add(projectile);
     this.game.elements.push(projectile);
+    if (WEAPONS[kind].projectile !== "grenade") {
+      muzzleFlash(this, at);
+    }
   }
 
   /** A direct hit: knock them back, then hurt them. */
@@ -313,7 +316,7 @@ export class HogWars implements GameElement {
     this.updateSlowMo();
     this.enlistNewcomers();
     this.brains.forEach((brain) => brain.update(ticker));
-    this.assistPlayerAim();
+    this.aimPlayer();
     this.drawOverlay();
     if (this.dirty) {
       this.dirty = false;
@@ -508,43 +511,73 @@ export class HogWars implements GameElement {
     this.game.elements.push(pickup);
   }
 
-  /** Point the player's weapon at whoever's in the cone ahead. */
-  private assistPlayerAim(): void {
-    const player = this.game.getPlayableHedgehog();
-    const weapon = player && this.weapons.get(player);
-    if (!player || !weapon || player.isDead) {
-      this.playerTarget = undefined;
-      return;
-    }
-    const from = player.rigidBody!.position;
-    const facing = player.getDirection() === "left" ? -1 : 1;
-    const target = pickAimTarget(
-      from,
-      facing,
-      this.aliveCombatants
-        .filter((hog) => hog !== player)
-        .map((hog) => ({ item: hog, position: hog.rigidBody!.position })),
-      ASSIST_CONE,
-      ASSIST_RANGE
-    );
-    this.playerTarget = target;
-    if (!target) {
-      weapon.aim = null;
-      return;
-    }
-    const position = target.rigidBody!.position;
-    weapon.aim =
-      weapon.definition.projectile === "grenade"
-        ? { ...position }
-        : leadTarget(
-            from,
-            position,
-            target.rigidBody!.velocity,
-            weapon.definition.speed
-          );
+  /**
+   * Click (or hold) to fire at the cursor. The overlay takes pointer events
+   * during a fight, so only clicks that land on the battlefield (the canvas)
+   * count: the HUD and the dialog keep their buttons.
+   */
+  private listenToMouse(): () => void {
+    const canvas = this.game.app.canvas;
+    // Pixi owns the canvas cursor (it rewrites it on every move).
+    const cursors = this.game.app.renderer.events.cursorStyles;
+    const cursorBefore = cursors.default;
+    let stopFiring: (() => void) | undefined;
+    const fire = () => {
+      const player = this.game.getPlayableHedgehog();
+      if (player && !player.isDead) {
+        player.fireAbilities();
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      this.mouse = { x: e.clientX, y: e.clientY };
+    };
+    const onDown = (e: PointerEvent) => {
+      onMove(e);
+      if (e.button !== 0 || e.composedPath()[0] !== canvas) {
+        return;
+      }
+      e.preventDefault();
+      stopFiring?.();
+      fire();
+      // Game time, like the `f` key: holding through a pause queues nothing.
+      stopFiring = this.game.clock.every(100, fire);
+    };
+    const onUp = () => {
+      stopFiring?.();
+      stopFiring = undefined;
+    };
+
+    cursors.default = "crosshair";
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("blur", onUp);
+    return () => {
+      onUp();
+      cursors.default = cursorBefore;
+      canvas.style.cursor = "";
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("blur", onUp);
+    };
   }
 
-  /** Health bars over every fighter, and brackets on the player's target. */
+  /** The player aims at the mouse and always faces it. */
+  private aimPlayer(): void {
+    const player = this.game.getPlayableHedgehog();
+    const weapon = player && this.weapons.get(player);
+    if (!player || !weapon || player.isDead || !this.mouse) {
+      return;
+    }
+    const x = player.rigidBody!.position.x;
+    player.setDirection(this.mouse.x < x ? "left" : "right");
+    weapon.aim = { ...this.mouse };
+  }
+
+  /** Health bars over every fighter. */
   private drawOverlay(): void {
     const g = this.overlay;
     const stage = this.game.app.stage;
@@ -571,25 +604,6 @@ export class HogWars implements GameElement {
           color: 0xffffff,
         });
       }
-    }
-
-    const target = this.playerTarget;
-    if (target && !target.isDead) {
-      const { min, max } = target.rigidBody!.bounds;
-      const pad = 6;
-      const arm = 6;
-      const corners: [number, number, number, number][] = [
-        [min.x - pad, min.y - pad, 1, 1],
-        [max.x + pad, min.y - pad, -1, 1],
-        [min.x - pad, max.y + pad, 1, -1],
-        [max.x + pad, max.y + pad, -1, -1],
-      ];
-      for (const [x, y, sx, sy] of corners) {
-        g.moveTo(x + sx * arm, y)
-          .lineTo(x, y)
-          .lineTo(x, y + sy * arm);
-      }
-      g.stroke({ width: 2, color: 0xf9bd2b });
     }
   }
 

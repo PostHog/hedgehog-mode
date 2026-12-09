@@ -59,8 +59,7 @@ const cheatSheetMessages: GameUIProps["messages"] = [
       "type",
       { text: "hogwars", style: { color: "red", fontWeight: "bold" } },
       "and everyone gets a gun.",
-      { text: "space", style: { fontWeight: "bold" } },
-      "to fire. it's a disruption-focused growth strategy",
+      "click to fire. it's a disruption-focused growth strategy",
     ],
   },
   {

@@ -57,10 +57,6 @@ export class HedgehogActorControls {
     };
 
     let stopFiring: (() => void) | undefined = undefined;
-    // Space jumps, except with a weapon in hand: then it's the trigger, so one
-    // hand steers on wasd (w jumps) and a thumb shoots. Decided per press, so
-    // the release always undoes what the press started.
-    let spaceDrives: "up" | "f" = "up";
     let jumpCancelTimeout: NodeJS.Timeout | undefined = undefined;
 
     const keyHandlers: Record<
@@ -121,13 +117,6 @@ export class HedgehogActorControls {
         on: horizontalHandler,
         off: horizontalHandler,
       },
-      space: {
-        on: () => {
-          spaceDrives = this.actor.heldItem ? "f" : "up";
-          keyHandlers[spaceDrives].on();
-        },
-        off: () => keyHandlers[spaceDrives].off(),
-      },
       f: {
         on: () => {
           // Game time, so holding `f` through a pause doesn't queue up shots.
@@ -171,12 +160,6 @@ export class HedgehogActorControls {
 
       const key = resolveControlKey(e);
 
-      // Firing shouldn't scroll the page out from under the fight. Every
-      // repeat too, so holding it doesn't either.
-      if (key === "space" && this.actor.heldItem && !isEditable(e.target)) {
-        e.preventDefault();
-      }
-
       if (key && !heldKeys.has(key)) {
         heldKeys.add(key);
         keyHandlers[key].on();
@@ -209,12 +192,4 @@ export class HedgehogActorControls {
   destroy(): void {
     this.teardown();
   }
-}
-
-function isEditable(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable ||
-      ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
-  );
 }

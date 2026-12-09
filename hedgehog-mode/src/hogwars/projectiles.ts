@@ -16,6 +16,8 @@ const GRENADE_FUSE_MS = 1600;
 const SHOT_LIFETIME_MS = 4000;
 const PLAYER_TRACER = 0xf9bd2b;
 const BOT_TRACER = 0xff6a3d;
+// Outline that keeps a bright tracer readable on a light page.
+const TRACER_RIM = 0x1d1f27;
 
 /** What bots watch to dodge. */
 export interface Projectile extends GameElement {
@@ -59,14 +61,18 @@ export class Shot implements Projectile {
       rocket.play();
       this.view = rocket;
     } else {
-      const tracer = new Graphics()
-        .rect(-12, -1, 12, 2)
-        .fill({
-          color: owner.options.player ? PLAYER_TRACER : BOT_TRACER,
-          alpha: 0.35,
-        })
-        .rect(-3, -1.5, 6, 3)
-        .fill(owner.options.player ? PLAYER_TRACER : BOT_TRACER);
+      // A dark-rimmed slug with a long fading streak behind it (+x is the
+      // direction of travel): visible on light pages and dark ones.
+      const color = owner.options.player ? PLAYER_TRACER : BOT_TRACER;
+      const tracer = new Graphics();
+      const segments = 8;
+      for (let i = 0; i < segments; i++) {
+        tracer
+          .rect(-4 - (i + 1) * 3, -1, 3, 2)
+          .fill({ color, alpha: 0.9 * (1 - i / segments) });
+      }
+      tracer.rect(-4, -2.5, 8, 5).fill(TRACER_RIM);
+      tracer.rect(-3, -1.5, 6, 3).fill(color);
       this.view = tracer;
     }
     this.sync();
@@ -255,9 +261,16 @@ export function puff(
   });
 }
 
-/** A bullet hitting something. */
+/** A bullet hitting something: dust, and a hot fleck in the middle. */
 export function spark(session: HogWars, at: Vec): void {
-  puff(session, at, 0xfff1a8, 3, 1);
+  puff(session, at, 0x55504a, 4, 0.7);
+  puff(session, at, 0xff8a3d, 2.5, 1);
+}
+
+/** The pop at the barrel, so every shot reads even if the round doesn't. */
+export function muzzleFlash(session: HogWars, at: Vec): void {
+  puff(session, at, 0xff8a3d, 5, 0.9);
+  puff(session, at, 0xffffff, 2.5, 1);
 }
 
 /** The visible blast of an explosion: a flash and a ring out to its radius. */

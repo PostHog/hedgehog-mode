@@ -4,44 +4,6 @@
 export type Vec = { x: number; y: number };
 export type Box = { min: Vec; max: Vec };
 
-export type AimCandidate<T> = { item: T; position: Vec };
-
-/**
- * Aim assist: the candidate the shooter is most plausibly aiming at, or
- * undefined. Only candidates within `range` and inside a cone of `coneRad`
- * either side of the facing direction count. Nearer and more central wins: an
- * enemy dead ahead beats a slightly closer one at the edge of the cone.
- */
-export function pickAimTarget<T>(
-  from: Vec,
-  facing: 1 | -1,
-  candidates: AimCandidate<T>[],
-  coneRad: number,
-  range: number
-): T | undefined {
-  let best: T | undefined;
-  let bestScore = Infinity;
-  for (const { item, position } of candidates) {
-    const dx = position.x - from.x;
-    const dy = position.y - from.y;
-    const distance = Math.hypot(dx, dy);
-    if (distance > range || dx * facing <= 0) {
-      continue;
-    }
-    // Angle off the facing direction, 0 dead ahead.
-    const offAxis = Math.abs(Math.atan2(dy, Math.abs(dx)));
-    if (offAxis > coneRad) {
-      continue;
-    }
-    const score = distance * (1 + offAxis / coneRad);
-    if (score < bestScore) {
-      bestScore = score;
-      best = item;
-    }
-  }
-  return best;
-}
-
 /**
  * Launch velocity that lands a projectile fired at `speed` from `from` on `to`
  * under `gravity` (px/step², downwards). Takes the low arc, or the high one

@@ -40,7 +40,9 @@ export class SpiderHogAbility implements HedgehogAbility {
     if (
       this.activeWeb ||
       this.actor.options.skin !== "spiderhog" ||
-      this.actor.isDead
+      this.actor.isDead ||
+      // Armed (Hog Wars): the click is the trigger.
+      this.actor.heldItem
     ) {
       return;
     }

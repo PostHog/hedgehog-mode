@@ -306,7 +306,9 @@ export class HedgeHogMode implements HedgehogModeInterface {
       this.clock.tick(Math.min(deltaMS, MAX_CLOCK_STEP_MS));
 
       // Update all game elements
-      let shouldHavePointerEvents = false;
+      // Hog Wars owns the mouse (click to fire), so the overlay takes clicks
+      // instead of the page underneath.
+      let shouldHavePointerEvents = !!this.hogwars;
       for (const el of this.elements) {
         // Removed earlier this frame (`elements` was swapped, not this array).
         if (this.removedElements.has(el)) {
@@ -405,6 +407,10 @@ export class HedgeHogMode implements HedgehogModeInterface {
     window.addEventListener(
       "pointerdown",
       (event) => {
+        // Mid-fight a click is a shot, not a grab.
+        if (this.hogwars) {
+          return;
+        }
         const point = { x: event.clientX, y: event.clientY };
         for (const el of this.elements) {
           if (el instanceof Actor && el.hitTest(point)) {

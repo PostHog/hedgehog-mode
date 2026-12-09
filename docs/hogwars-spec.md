@@ -29,16 +29,16 @@ We keep `the-game`'s art, sounds, copy and a few ideas. We drop its code.
 
 ## Decisions
 
-| Topic                   | Decision                                                                                                                                                                                                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Overlay input           | Keyboard first. Space fires while armed (w/↑ jump; `f` also fires; space stops scrolling the page while you hold a weapon), and aim assist picks the nearest enemy in a cone in front of the hog. Click-to-shoot waits until there's an overlay that can safely capture the pointer. |
-| Who fights              | Everyone against everyone. The HUD shows a **you vs everyone else** tally: your knockouts against the times you've been knocked out. A short leaderboard sits under it.                                                                                                              |
-| Respawns                | In Hog Wars a knocked-out hog drops back in after a few seconds as the same actor, keeping its outfit. That keeps saved friends and the player intact. Outside Hog Wars, death works as it always has.                                                                               |
-| Arena (P3)              | Single screen for v1. No camera, so Matter and Pixi stay in screen space.                                                                                                                                                                                                            |
-| Weapon art              | Floating weapon, no armless bodies. `the-game`'s `-held` sprites already include a paw gripping the weapon and are drawn in the hog's 80px frame. Laid over the normal body, they read well on every skin.                                                                           |
-| Packaging               | One package. Hog Wars is a lazy `import()` chunk, so overlay users who never fight don't pay for it. esbuild (the extension) inlines it.                                                                                                                                             |
-| Physics                 | Keep Matter.js.                                                                                                                                                                                                                                                                      |
-| Existing PRs (#34, #69) | Not part of this work.                                                                                                                                                                                                                                                               |
+| Topic                   | Decision                                                                                                                                                                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overlay input           | Click (or hold) to fire at the cursor; the hog always faces the mouse. During a fight the overlay takes pointer events, so clicks don't reach the page (the HUD and dialog still work) and hogs can't be dragged. Space and w/↑ jump; `f` also fires. |
+| Who fights              | Everyone against everyone. The HUD shows a **you vs everyone else** tally: your knockouts against the times you've been knocked out. A short leaderboard sits under it.                                                                               |
+| Respawns                | In Hog Wars a knocked-out hog drops back in after a few seconds as the same actor, keeping its outfit. That keeps saved friends and the player intact. Outside Hog Wars, death works as it always has.                                                |
+| Arena (P3)              | Single screen for v1. No camera, so Matter and Pixi stay in screen space.                                                                                                                                                                             |
+| Weapon art              | Floating weapon, no armless bodies. `the-game`'s `-held` sprites already include a paw gripping the weapon and are drawn in the hog's 80px frame. Laid over the normal body, they read well on every skin.                                            |
+| Packaging               | One package. Hog Wars is a lazy `import()` chunk, so overlay users who never fight don't pay for it. esbuild (the extension) inlines it.                                                                                                              |
+| Physics                 | Keep Matter.js.                                                                                                                                                                                                                                       |
+| Existing PRs (#34, #69) | Not part of this work.                                                                                                                                                                                                                                |
 
 ## Phases
 
@@ -81,8 +81,8 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
   - Weapons and pizza spawn on top of visible DOM platforms, or on the ground, and ride along
     with the page as it scrolls.
   - They expire after a while, and when their platform scrolls away.
-- [x] **Aim assist.** Nearest enemy in a ±35° cone. Lobbed weapons use a ballistic solve, and
-      targets are led.
+- [x] **Aim.** The player aims with the mouse (keyboard aim assist was dropped with
+      click-to-fire). Lobbed weapons use a ballistic solve; bots lead their targets.
 - [x] **Bots (brain v0).**
   - Pick a target, keep a weapon-appropriate range, and seek pickups (with the "stand under
     it and jump" trick).
@@ -90,8 +90,8 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
 - [x] **HUD.** You vs everyone tally (your KOs vs times you got KO'd), top-3 leaderboard, a
       health bar, current weapon and ammo (as text: the 80px weapon frames are unreadable as
       icons), and a ceasefire button.
-- [x] **Input.** Space fires while you're armed and stops scrolling the page while it does; w/↑
-      jump; `f` also fires. Unarmed, space jumps as before. The `fff` cheat is off during a fight.
+- [x] **Input.** Click to fire at the mouse, facing it. `f` also fires. The `fff` cheat is off
+      during a fight.
 
 ### P2: AI v2 (the merge milestone)
 

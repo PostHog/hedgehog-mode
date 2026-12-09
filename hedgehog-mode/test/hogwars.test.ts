@@ -3,7 +3,6 @@ import { GameClock } from "../src/misc/clock";
 import {
   ballisticVelocity,
   leadTarget,
-  pickAimTarget,
   segmentHitsBox,
 } from "../src/hogwars/aim";
 import { Scoreboard } from "../src/hogwars/scoreboard";
@@ -39,18 +38,6 @@ describe("GameClock", () => {
 
 describe("aim", () => {
   const from = { x: 0, y: 0 };
-
-  it("picks the most central enemy ahead, and ignores anyone behind", () => {
-    const candidates = [
-      { item: "behind", position: { x: -50, y: 0 } },
-      { item: "edge", position: { x: 100, y: -60 } },
-      { item: "ahead", position: { x: 120, y: 0 } },
-      { item: "far", position: { x: 2000, y: 0 } },
-    ];
-    expect(pickAimTarget(from, 1, candidates, 0.61, 900)).toBe("ahead");
-    expect(pickAimTarget(from, -1, candidates, 0.61, 900)).toBe("behind");
-    expect(pickAimTarget(from, 1, [], 0.61, 900)).toBeUndefined();
-  });
 
   it("lobs a grenade that lands on its target", () => {
     const gravity = 0.5556;

@@ -1,12 +1,24 @@
+import { PathFollower } from "../../ai/follower";
+import { hedgehogMover } from "../../ai/navigator";
 import { sample } from "../../misc/utils";
 import type { HedgehogActor } from "../Hedgehog";
 
+// Give up on a visit that's taking this long (ms of game time).
+const VISIT_MS = 20000;
+// Tries at picking somewhere reachable before settling for a plain walk.
+const VISIT_TRIES = 4;
+
 export class HedgehogActorAI {
+  /** Walks him along planned routes. Hog Wars brains drive it too. */
+  follower = new PathFollower();
+  private mover: ReturnType<typeof hedgehogMover>;
+  private visiting = false;
   private cancelNextAction?: () => void;
   private enabled = false;
   private possibleActions: (() => void)[] = [];
 
   constructor(private actor: HedgehogActor) {
+    this.mover = hedgehogMover(actor);
     Object.values(this.actions).forEach((action) => {
       for (let i = 0; i < action.frequency; i++) {
         this.possibleActions.push(action.act);
@@ -56,13 +68,18 @@ export class HedgehogActorAI {
       },
     },
     walk: {
-      frequency: 10,
+      frequency: 4,
       act: () => {
         const direction = sample(["left", "right"] as const);
         this.actor.setDirection(direction);
         this.actor.walkSpeed = direction === "left" ? -1 : 1;
         this.pause(Math.random() * 1000 * 5);
       },
+    },
+    visit: {
+      // Go and sit on something on the page: a button, a card, a letter.
+      frequency: 8,
+      act: () => this.visit(),
     },
   };
 
@@ -75,7 +92,20 @@ export class HedgehogActorAI {
       this.run();
     } else {
       this.cancelNextAction?.();
+      this.stopVisiting();
       this.actor.walkSpeed = 0;
+    }
+  }
+
+  /** Every frame, from the actor: drive the current visit, if there is one. */
+  update(): void {
+    if (!this.visiting || !this.actor.rigidBody) {
+      return;
+    }
+    this.follower.update(this.actor.navGraph, this.mover);
+    if (this.follower.status !== "moving") {
+      this.stopVisiting();
+      this.pause(1000 + Math.random() * 3000);
     }
   }
 
@@ -92,6 +122,7 @@ export class HedgehogActorAI {
     }
 
     this.actor.walkSpeed = 0;
+    this.stopVisiting();
 
     this.cancelNextAction?.();
     this.cancelNextAction = undefined;
@@ -101,6 +132,33 @@ export class HedgehogActorAI {
     } else {
       sample(this.possibleActions)?.();
     }
-    this.pause(1000);
+    if (!this.visiting) {
+      this.pause(1000);
+    }
+  }
+
+  private visit(): void {
+    const graph = this.actor.navGraph;
+    // Somewhere else: off the ground if there's anything to stand on.
+    const places = graph.surfaces.filter((s) => s.right - s.left > 20);
+    for (let i = 0; i < VISIT_TRIES && places.length > 0; i++) {
+      const surface = sample(places)!;
+      const x = surface.left + Math.random() * (surface.right - surface.left);
+      this.follower.goTo(graph, this.mover, { x, y: surface.y });
+      if (this.follower.status === "moving") {
+        this.visiting = true;
+        this.pause(VISIT_MS);
+        return;
+      }
+    }
+    this.follower.stop();
+    this.actions.walk.act();
+  }
+
+  private stopVisiting(): void {
+    if (this.visiting) {
+      this.visiting = false;
+      this.follower.stop(this.mover);
+    }
   }
 }

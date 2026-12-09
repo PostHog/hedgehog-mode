@@ -33,6 +33,7 @@ import { AvailableSkins, type AvailableSpriteFrames } from "../sprites/sprites";
 import { accessoryFrameName } from "../sprites/accessory-frame";
 import { FlagCloth } from "./hedgehog/flag-cloth";
 import type { GameClock } from "../misc/clock";
+import type { NavGraph } from "../ai/nav";
 
 // While holding a flag only these play: waving etc. would need a free paw.
 const FLAG_ANIMATIONS = ["idle", "walk", "jump", "fall"];
@@ -167,7 +168,7 @@ export class HedgehogActor extends Actor {
 
   // Per-skin tuning (physics, jump, render, ...). Reads `options.skin` each
   // time so runtime skin changes are picked up automatically.
-  private get skinDefinition(): HedgehogSkinDefinition {
+  get skinDefinition(): HedgehogSkinDefinition {
     return getSkinDefinition(this.options.skin);
   }
 
@@ -292,6 +293,16 @@ export class HedgehogActor extends Actor {
   /** Game time (see GameClock), for the AI and controls. */
   get clock(): GameClock {
     return this.game.clock;
+  }
+
+  /** How he gets around the page (see ai/navigator.ts). */
+  get navGraph(): NavGraph {
+    return this.game.nav.forHog(this);
+  }
+
+  /** Knocked back, so walking is ignored for now. */
+  get isStaggered(): boolean {
+    return this.game.clock.now < this.staggerUntil;
   }
 
   protected onClick(): void {
@@ -622,6 +633,9 @@ export class HedgehogActor extends Actor {
     }
 
     this.updateFlag(ticker);
+    if (!this.isDragging) {
+      this.ai.update();
+    }
 
     const xForce = this.walkSpeed;
 

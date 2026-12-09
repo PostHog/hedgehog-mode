@@ -35,6 +35,7 @@ import { HedgehogGhostActor } from "./actors/Ghost";
 import { Accessory } from "./items/Accessory";
 import { guardMissingUniforms } from "./misc/uniformSync";
 import { GameClock } from "./misc/clock";
+import { Navigator } from "./ai/navigator";
 import { EventBus, GameEvents } from "./misc/events";
 import type { HogWars } from "./hogwars";
 
@@ -94,6 +95,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
   syncPlatformsInterval?: NodeJS.Timeout;
   clock = new GameClock();
   events = new EventBus<GameEvents>();
+  nav: Navigator = new Navigator(this);
   hogwars?: HogWars;
   private destroyed = false; // destroy() has been requested
   // Elements already removed. Makes removeElement idempotent, and lets the
@@ -333,6 +335,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
       if (shouldHavePointerEvents !== this.pointerEventsEnabled) {
         this.setPointerEvents(shouldHavePointerEvents);
       }
+      this.nav.update();
 
       // Render PIXI stage
       this.app.render();

@@ -12,6 +12,7 @@ import type { GameStateManager } from "./state";
 import { HedgehogGhostActor } from "./actors/Ghost";
 import { Accessory } from "./items/Accessory";
 import type { GameClock } from "./misc/clock";
+import type { Navigator } from "./ai/navigator";
 import type { EventBus, GameEvents } from "./misc/events";
 import type { HogWars } from "./hogwars";
 
@@ -89,6 +90,10 @@ export type HedgehogModeInterface = {
   setSpeed: (speed: number) => void;
   /** Game time: pauses with `setSpeed(0)`. Use it for gameplay timers. */
   clock: GameClock;
+  /** The platform graphs hogs find their way around with. */
+  nav: Navigator;
+  /** The ctrl+d ×5 debug view is on. */
+  isDebugging: boolean;
   events: EventBus<GameEvents>;
   /** The running Hog Wars session, if there is one. */
   hogwars?: HogWars;

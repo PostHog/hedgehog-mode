@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import {
+  arc,
+  buildNavGraph,
+  findPath,
+  Motion,
+  Surface,
+  surfaceBelow,
+  surfaceUnder,
+} from "../src/ai/nav";
+
+const HOG: Motion = {
+  width: 42,
+  speed: 2.5,
+  jumpVelocity: -15,
+  maxJumps: 2,
+  gravity: 0.5556,
+  frictionAir: 0.01,
+};
+
+const GROUND: Surface = { id: 0, left: 0, right: 1000, y: 800 };
+
+describe("arc", () => {
+  it("peaks where a real hog's jump does, and twice that with a double jump", () => {
+    const apex = arc(HOG, 1).peak;
+    expect(apex).toBeGreaterThan(150);
+    expect(apex).toBeLessThan(200);
+    expect(arc(HOG, 2).peak).toBeGreaterThan(apex * 1.8);
+  });
+});
+
+describe("nav graph", () => {
+  const low = { id: 1, left: 400, right: 600, y: 650 }; // 150 up: a jump
+  const high = { id: 2, left: 420, right: 580, y: 380 }; // 270 above low
+  const sky = { id: 3, left: 400, right: 600, y: 20 }; // out of reach
+  const graph = buildNavGraph([GROUND, low, high, sky], HOG);
+  const move = (from: number, to: number) =>
+    graph.moves.find((m) => m.from === from && m.to === to);
+
+  it("jumps up to what a jump reaches, double jumps to what it doesn't", () => {
+    expect(move(0, 1)?.kind).toBe("jump");
+    expect(move(1, 2)?.kind).toBe("double");
+    expect(move(0, 3)).toBeUndefined();
+  });
+
+  it("drops off an end, landing clear of where it came from", () => {
+    const down = move(1, 0)!;
+    expect(down.kind).toBe("drop");
+    expect(down.land < low.left || down.land > low.right).toBe(true);
+  });
+
+  it("walks across level surfaces with a hog-sized gap", () => {
+    const a = { id: 0, left: 0, right: 100, y: 500 };
+    const b = { id: 1, left: 110, right: 200, y: 500 };
+    expect(buildNavGraph([a, b], HOG).moves[0].kind).toBe("walk");
+  });
+
+  it("plans a route up, and nothing when there isn't one", () => {
+    const route = findPath(
+      graph,
+      { surface: 0, x: 100 },
+      { surface: 2, x: 500 }
+    );
+    expect(route?.map((m) => m.to)).toEqual([1, 2]);
+    expect(
+      findPath(graph, { surface: 0, x: 100 }, { surface: 3, x: 500 })
+    ).toBeNull();
+    expect(
+      findPath(graph, { surface: 1, x: 450 }, { surface: 1, x: 550 })
+    ).toEqual([]);
+  });
+
+  it("finds what a hog is standing on, and what's under a point", () => {
+    expect(surfaceUnder(graph, 610, 652)?.id).toBe(1); // hanging off the end
+    expect(surfaceUnder(graph, 300, 652)).toBeUndefined();
+    expect(surfaceBelow(graph, 500, 700)?.id).toBe(0);
+    expect(surfaceBelow(graph, 500, 400)?.id).toBe(1);
+  });
+});

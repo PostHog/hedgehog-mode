@@ -2,21 +2,30 @@
 // browser (see test/nav.test.ts).
 //
 // Platforms are one-way: a hog going up passes straight through them and only
-// lands on the way down, and there are no walls or ceilings. So whether a hog
-// can get from one surface to another is plain kinematics: can its fall, jump
-// or double jump carry it to the other surface's height while it covers the
-// horizontal gap? Nothing can be in the way.
+// lands on the way down, and there are no walls or ceilings. It can also drop
+// down through the one it's standing on, like the player holding down. So
+// whether a hog can get from one surface to another is plain kinematics: can
+// its fall, jump or double jump carry it to the other surface's height while
+// it covers the horizontal gap? Nothing can be in the way.
 //
 // Landing somewhere in between (a platform under the arc) isn't modelled: the
 // follower notices it landed somewhere unexpected and replans from there.
 
 /** The top edge of something a hog can stand on. Screen space, y down. */
-export type Surface = { id: number; left: number; right: number; y: number };
+export type Surface = {
+  id: number;
+  left: number;
+  right: number;
+  y: number;
+  /** Can't be dropped through (the ground). */
+  solid?: boolean;
+};
 
 /** How a hog moves. Velocities are px per 60Hz step, like Matter's. */
 export type Motion = {
-  /** Hitbox width. */
+  /** Hitbox size. */
   width: number;
+  height: number;
   /** Horizontal speed while following a path, on the ground and in the air. */
   speed: number;
   /** Negative is up. */
@@ -27,7 +36,7 @@ export type Motion = {
   frictionAir: number;
 };
 
-export type MoveKind = "walk" | "drop" | "jump" | "double";
+export type MoveKind = "walk" | "drop" | "through" | "jump" | "double";
 
 /** One way off a surface: set off from `takeoff`, steer for `land`. */
 export type Move = {
@@ -60,10 +69,15 @@ const EDGE_MARGIN = 8;
 const STEP = 2;
 // Leave some of the theoretical reach unused: the follower isn't perfect.
 const REACH_SLACK = 0.85;
-// In steps: prefer walking to dropping to jumping to double jumping.
+// Dropping through a platform, a hog falls its own height plus this (the
+// platform's 5px, and some slack) before platforms catch it again.
+const PASS_MARGIN = 10;
+// In steps: prefer walking to dropping to jumping to double jumping. Dropping
+// through costs a little more than walking off the end, unless the end's far.
 const PENALTY: Record<MoveKind, number> = {
   walk: 0,
   drop: 10,
+  through: 20,
   jump: 25,
   double: 50,
 };
@@ -135,16 +149,28 @@ function standRange(s: Surface): [number, number] {
   return [s.left + margin, s.right - margin];
 }
 
+/** The point of `a` nearest `target`: over it if they overlap. */
+function nearestTakeoff(a: Surface, [min, max]: [number, number]): number {
+  const [aMin, aMax] = standRange(a);
+  const lo = Math.max(aMin, min);
+  const hi = Math.min(aMax, max);
+  return lo <= hi ? (lo + hi) / 2 : aMax < min ? aMax : aMin;
+}
+
 type Arcs = { fall: Arc; jump: Arc; double: Arc | null };
 
-/** The cheapest way from `a` onto `b`, if there is one. */
-function bestMove(
+/**
+ * The cheapest way from `a` onto `b` off an end or by jumping, and the way
+ * down through `a`: whichever exist. Both, as walking to the end versus
+ * dropping where you stand depends on where on `a` the hog is.
+ */
+function bestMoves(
   a: Surface,
   b: Surface,
   motion: Motion,
   arcs: Arcs,
   byHeight: Surface[]
-): Move | null {
+): Move[] {
   const rise = a.y - b.y;
   const half = motion.width / 2;
 
@@ -182,7 +208,9 @@ function bestMove(
     }
     return best;
   };
-  let best: Move | null = null;
+  // `as`, so TS doesn't narrow them to null: `move()` assigns them.
+  let best = null as Move | null;
+  let through = null as Move | null;
   const move = (
     kind: MoveKind,
     takeoff: number,
@@ -190,7 +218,9 @@ function bestMove(
     steps: number
   ) => {
     const cost = steps + PENALTY[kind];
-    if (!best || cost < best.cost) {
+    if (kind === "through") {
+      through = { from: a.id, to: b.id, kind, takeoff, land, cost };
+    } else if (!best || cost < best.cost) {
       best = { from: a.id, to: b.id, kind, takeoff, land, cost };
     }
   };
@@ -201,18 +231,14 @@ function bestMove(
     const takeoff = b.left >= a.right ? a.right : a.left;
     const land = clamp(takeoff, ...standRange(b));
     move("walk", takeoff, land, Math.abs(land - takeoff) / motion.speed);
-    return best;
+    return best ? [best] : [];
   }
 
   if (rise > STEP) {
     // Up: jump through `b` from below (or beside) and come down on it. Set off
     // from the point of `a` nearest `b`.
     const target = standRange(b);
-    const [aMin, aMax] = standRange(a);
-    const lo = Math.max(aMin, target[0]);
-    const hi = Math.min(aMax, target[1]);
-    const takeoff = lo <= hi ? (lo + hi) / 2 : aMax < target[0] ? aMax : aMin;
-    jumps(takeoff, target);
+    jumps(nearestTakeoff(a, target), target);
   } else {
     // Level or down: off one end of `a`, landing clear of it (or the hog
     // just comes back down on `a`). Walk off, or jump off for more reach.
@@ -232,9 +258,23 @@ function bestMove(
       if (target[0] > target[1]) {
         continue;
       }
+      // Something about level within a hog's width past this end: walking off
+      // just walks into it, or onto it (that's a walk move, and it can drop
+      // from its own far end). Left in, a hog drops for the gap between two
+      // buttons, lands on the next one, drops back for the gap, forever.
+      const blocked = byHeight.some(
+        (c) =>
+          c !== a &&
+          c.y <= a.y + STEP &&
+          c.y >= a.y - motion.height &&
+          (side < 0
+            ? c.right > edge - motion.width && c.left < edge
+            : c.left < edge + motion.width && c.right > edge)
+      );
       const fall = landingStep(arcs.fall, rise);
       const land = clearLanding(a.y, edge + side * half, target);
       if (
+        !blocked &&
         rise < -STEP &&
         fall !== null &&
         land !== null &&
@@ -243,6 +283,23 @@ function bestMove(
         move("drop", edge, land, fall);
       }
       jumps(edge, target);
+    }
+
+    // Down through `a` itself. Platforms let go until the hog's head clears
+    // `a`, so anything in that first stretch is fallen through as well.
+    const passed = motion.height + PASS_MARGIN;
+    if (!a.solid && rise < -passed) {
+      const target = standRange(b);
+      const takeoff = nearestTakeoff(a, target);
+      const fall = landingStep(arcs.fall, rise);
+      const land = fall && clearLanding(a.y + passed, takeoff, target);
+      if (
+        fall &&
+        land !== null &&
+        Math.abs(land - takeoff) <= motion.speed * fall * REACH_SLACK
+      ) {
+        move("through", takeoff, land, fall);
+      }
     }
   }
 
@@ -263,7 +320,7 @@ function bestMove(
     }
   }
 
-  return best;
+  return [best, through].filter((m): m is Move => m !== null);
 }
 
 export function buildNavGraph(surfaces: Surface[], motion: Motion): NavGraph {
@@ -280,10 +337,7 @@ export function buildNavGraph(surfaces: Surface[], motion: Motion): NavGraph {
   for (const a of surfaces) {
     for (const b of surfaces) {
       if (a !== b && Math.max(b.left - a.right, a.left - b.right) <= reach) {
-        const move = bestMove(a, b, motion, arcs, byHeight);
-        if (move) {
-          all.push(move);
-        }
+        all.push(...bestMoves(a, b, motion, arcs, byHeight));
       }
     }
   }
@@ -313,21 +367,27 @@ export function buildNavGraph(surfaces: Surface[], motion: Motion): NavGraph {
 
 /**
  * The surface a hog with its feet at `feet` is standing on, if any. Its centre
- * can hang over the end by up to half its width and still be standing.
+ * can hang over the end by up to half its width and still be standing. On two
+ * at once (crossing a gap), the first of `prefer` that's under him wins.
  */
 export function surfaceUnder(
   graph: NavGraph,
   x: number,
   feet: number,
-  tolerance = 6
+  ...prefer: (number | undefined)[]
 ): Surface | undefined {
   const half = graph.motion.width / 2;
-  return graph.surfaces.find(
+  const under = graph.surfaces.filter(
     (s) =>
-      Math.abs(s.y - feet) <= tolerance &&
-      x >= s.left - half &&
-      x <= s.right + half
+      Math.abs(s.y - feet) <= 6 && x >= s.left - half && x <= s.right + half
   );
+  for (const id of prefer) {
+    const s = under.find((s) => s.id === id);
+    if (s) {
+      return s;
+    }
+  }
+  return under[0];
 }
 
 /** The first surface at or below `y` (screen space) under `x`. */

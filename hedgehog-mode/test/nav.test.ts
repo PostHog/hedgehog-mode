@@ -11,6 +11,7 @@ import {
 
 const HOG: Motion = {
   width: 42,
+  height: 46,
   speed: 2.5,
   jumpVelocity: -15,
   maxJumps: 2,
@@ -69,6 +70,28 @@ describe("nav graph", () => {
     const a = { id: 0, left: 0, right: 100, y: 500 };
     const b = { id: 1, left: 110, right: 200, y: 500 };
     expect(buildNavGraph([a, b], HOG).moves[0].kind).toBe("walk");
+  });
+
+  it("won't drop for a gap narrower than a hog, but drops through instead", () => {
+    // A row of buttons 12px apart, a chip below the gap between two of them.
+    const left = { id: 1, left: 300, right: 440, y: 500 };
+    const right = { id: 2, left: 452, right: 592, y: 500 };
+    const chip = { id: 3, left: 400, right: 540, y: 650 };
+    const row = buildNavGraph(
+      [{ ...GROUND, solid: true }, left, right, chip],
+      HOG
+    );
+    const off = (from: number) =>
+      row.moves.filter((m) => m.from === from && m.to === 3);
+    expect(off(1).map((m) => m.kind)).toEqual(["through"]);
+    expect(off(2).map((m) => m.kind)).toEqual(["through"]);
+    // Through the middle of `left`'s overlap with the chip.
+    expect(off(1)[0].takeoff).toBeGreaterThan(400);
+    expect(off(1)[0].takeoff).toBeLessThan(440);
+    // Nothing drops through the ground.
+    expect(row.moves.some((m) => m.from === 0 && m.kind === "through")).toBe(
+      false
+    );
   });
 
   it("plans a route up, and nothing when there isn't one", () => {

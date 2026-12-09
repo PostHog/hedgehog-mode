@@ -6,7 +6,7 @@ import {
 } from "./Actor";
 import { HedgehogModeInterface, GameElement, UpdateTicker } from "../types";
 import Matter, { Pair } from "matter-js";
-import { SyncedPlatform } from "../items/SyncedPlatform";
+import { PLATFORM_HEIGHT, SyncedPlatform } from "../items/SyncedPlatform";
 import { ShovedElement } from "../items/ShovedElement";
 import { AnimatedSprite, ColorMatrixFilter, Container, Sprite } from "pixi.js";
 import { FlameActor } from "../items/Flame";
@@ -303,6 +303,22 @@ export class HedgehogActor extends Actor {
   /** Knocked back, so walking is ignored for now. */
   get isStaggered(): boolean {
     return this.game.clock.now < this.staggerUntil;
+  }
+
+  // While dropping through a platform: platforms pass through until the top of
+  // the hitbox is below `below` (the bottom of the one he was standing on), or
+  // `until` (game time) if something else happens to him on the way down.
+  private dropping?: { below: number; until: number };
+
+  /**
+   * Fall through the platform underfoot, like the player holding down, but
+   * letting go by itself once he's clear of it. Paths use this.
+   */
+  dropThrough(): void {
+    this.dropping ??= {
+      below: this.rigidBody!.bounds.max.y + PLATFORM_HEIGHT,
+      until: this.game.clock.now + 1000,
+    };
   }
 
   protected onClick(): void {
@@ -614,8 +630,15 @@ export class HedgehogActor extends Actor {
   update(ticker: UpdateTicker): void {
     let mask = this.skinDefinition.collisionMask;
 
-    if (this.rigidBody!.velocity.y < -0.1) {
-      // We are moving upwards so we don't want to collide with platforms
+    if (
+      this.dropping &&
+      (this.rigidBody!.bounds.min.y > this.dropping.below ||
+        this.game.clock.now > this.dropping.until)
+    ) {
+      this.dropping = undefined;
+    }
+    if (this.rigidBody!.velocity.y < -0.1 || this.dropping) {
+      // Moving upwards (or dropping through one), so platforms let us pass
     } else {
       mask = mask | COLLISIONS.PLATFORM;
     }

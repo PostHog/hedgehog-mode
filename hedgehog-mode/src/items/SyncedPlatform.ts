@@ -2,7 +2,7 @@ import { COLLISIONS } from "../misc/collisions";
 import { HedgehogModeInterface, GameElement } from "../types";
 import Matter from "matter-js";
 
-const PLATFORM_HEIGHT = 5;
+export const PLATFORM_HEIGHT = 5;
 
 export class SyncedPlatform implements GameElement {
   rigidBody: Matter.Body;

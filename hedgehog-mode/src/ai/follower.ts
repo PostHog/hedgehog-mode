@@ -22,6 +22,8 @@ export interface Mover {
   readonly grounded: boolean;
   /** Horizontal velocity for this step. 0 stops dead, in the air too. */
   steer(vx: number): void;
+  /** Fall through the platform underfoot, like the player holding down. */
+  dropThrough(): void;
   jump(): void;
 }
 
@@ -113,7 +115,10 @@ export class PathFollower {
       return;
     }
 
-    const on = surfaceUnder(graph, mover.x, mover.feet);
+    // Crossing a gap the hitbox spans, he's on both sides. Count the one the
+    // route says: the far side, then the side he's leaving. Otherwise he stops
+    // a pixel short of the far side, or flips between the two every frame.
+    const on = surfaceUnder(graph, mover.x, mover.feet, move?.to, move?.from);
     if (!on) {
       // Standing on another hog. Right over the goal is close enough (it's
       // taken); otherwise head on, and hop off if that goes nowhere.
@@ -158,11 +163,14 @@ export class PathFollower {
     if (move.kind === "walk" || move.kind === "drop") {
       // The landing is past the takeoff end, so heading for it walks off.
       this.steerFor(mover, move.land);
-    } else if (Math.abs(move.takeoff - mover.x) <= TAKEOFF) {
+    } else if (Math.abs(move.takeoff - mover.x) > TAKEOFF) {
+      this.steerFor(mover, move.takeoff);
+    } else if (move.kind === "through") {
+      mover.steer(0);
+      mover.dropThrough();
+    } else {
       mover.jump();
       this.jumpsThisMove = 1;
-    } else {
-      this.steerFor(mover, move.takeoff);
     }
     this.checkStuck(graph, mover);
   }

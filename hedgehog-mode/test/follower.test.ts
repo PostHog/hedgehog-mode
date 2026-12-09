@@ -11,6 +11,7 @@ const STEP_MS = 1000 / 60;
 const HOG = { width: 41.6, height: 46 };
 const MOTION: Motion = {
   width: HOG.width,
+  height: HOG.height,
   speed: 2.5,
   jumpVelocity: -15,
   maxJumps: 2,
@@ -24,6 +25,7 @@ class SimHog implements Mover {
   private contacts = new Set<Matter.Body>();
   private jumps = 0;
   private vx = 0;
+  private dropUntil?: number;
 
   constructor(engine: Matter.Engine, x: number, feet: number) {
     this.body = Matter.Bodies.rectangle(
@@ -86,6 +88,9 @@ class SimHog implements Mover {
   steer(vx: number) {
     this.vx = vx;
   }
+  dropThrough() {
+    this.dropUntil ??= this.feet + 5;
+  }
   jump() {
     if (this.jumps < MOTION.maxJumps) {
       Matter.Body.setVelocity(this.body, { x: 0, y: MOTION.jumpVelocity });
@@ -96,8 +101,14 @@ class SimHog implements Mover {
   /** Hedgehog.update's per-frame rules, then the hedgehogMover's air stop. */
   beforeStep() {
     const base = COLLISIONS.ACTOR | COLLISIONS.GROUND;
+    if (
+      this.dropUntil !== undefined &&
+      this.body.bounds.min.y > this.dropUntil
+    ) {
+      this.dropUntil = undefined;
+    }
     this.body.collisionFilter.mask =
-      this.vy < -0.1 ? base : base | COLLISIONS.PLATFORM;
+      this.vy < -0.1 || this.dropUntil ? base : base | COLLISIONS.PLATFORM;
     if (this.vx !== 0 || !this.grounded) {
       Matter.Body.setVelocity(this.body, { x: this.vx, y: this.vy });
     }
@@ -194,6 +205,43 @@ describe("following a path, in real physics", () => {
       { x: 1000, y: 800 }
     );
     expect(down).toMatchObject({ status: "arrived", on: 0 });
+  });
+
+  it("drops through the platform it's on, and gets out of a row of buttons", () => {
+    const wide = { id: 1, left: 200, right: 1000, y: 500 };
+    const below = { id: 2, left: 560, right: 640, y: 700 };
+    const through = run(
+      [wide, below],
+      { x: 600, surface: wide },
+      { x: 600, y: 700 }
+    );
+    expect(through.planned).toEqual(["through"]);
+    expect(through).toMatchObject({ status: "arrived", on: 2 });
+
+    // The bug: the gap between two buttons is too narrow to drop through.
+    const left = { id: 1, left: 300, right: 440, y: 500 };
+    const right = { id: 2, left: 452, right: 592, y: 500 };
+    const chip = { id: 3, left: 400, right: 540, y: 650 };
+    const far = { id: 4, left: 560, right: 640, y: 650 };
+    for (const [start, x, on] of [
+      [430, 470, 3],
+      [300, 470, 3],
+      [470, 470, 3],
+      [580, 470, 3],
+      // Standing still on both buttons at once, over the gap.
+      [440, 600, 4],
+    ]) {
+      const from = start < 446 ? left : right;
+      const out = run(
+        [left, right, chip, far],
+        { x: start, surface: from },
+        { x, y: 650 }
+      );
+      expect(out, `from ${start} to ${x}`).toMatchObject({
+        status: "arrived",
+        on,
+      });
+    }
   });
 
   it("can make every move the graph says it can (random pairs)", () => {

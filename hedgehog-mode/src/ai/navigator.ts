@@ -14,6 +14,7 @@ export const PATH_SPEED = 2.5;
 const MOVE_COLORS: Record<MoveKind, number> = {
   walk: 0x9ca3af,
   drop: 0x3b82f6,
+  through: 0xa855f7,
   jump: 0xf59e0b,
   double: 0xef4444,
 };
@@ -41,7 +42,7 @@ export class Navigator {
   /** The graph for a hog that moves like `motion`. */
   graphFor(motion: Motion): NavGraph {
     this.refresh();
-    const key = `${Math.round(motion.width)}/${motion.speed}/${motion.jumpVelocity}/${motion.maxJumps}`;
+    const key = `${Math.round(motion.width)}x${Math.round(motion.height)}/${motion.speed}/${motion.jumpVelocity}/${motion.maxJumps}`;
     let graph = this.graphs.get(key);
     if (!graph) {
       graph = buildNavGraph(this.surfaces, motion);
@@ -108,6 +109,7 @@ export class Navigator {
           left: 0,
           right: window.innerWidth,
           y: body.bounds.min.y,
+          solid: true,
         });
       }
     }
@@ -191,6 +193,7 @@ export function motionOf(
   const { gravity } = game.engine;
   return {
     width: body.bounds.max.x - body.bounds.min.x,
+    height: body.bounds.max.y - body.bounds.min.y,
     speed: PATH_SPEED,
     jumpVelocity: hog.skinDefinition.jumpVelocity,
     maxJumps: Math.min(2, hog.skinDefinition.maxJumps),
@@ -226,6 +229,9 @@ export function hedgehogMover(hog: HedgehogActor): Mover {
     },
     jump() {
       hog.jump();
+    },
+    dropThrough() {
+      hog.dropThrough();
     },
   };
 }

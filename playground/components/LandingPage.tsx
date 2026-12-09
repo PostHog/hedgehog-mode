@@ -32,6 +32,7 @@ export type LandingActions = {
   spawnEachSkin: () => void;
   talk: () => void;
   hundy: () => void;
+  toggleDebug: () => void;
 };
 
 /** A button that swaps its label for the hedgehog's honest take, and back. */
@@ -317,6 +318,14 @@ export function LandingPage({ actions }: { actions: LandingActions }) {
 
       <footer className="border-t border-gray-200 py-8 pb-24 text-center text-xs text-gray-500">
         no hedgehogs were harmed. several footers were.
+        <div className="mt-4">
+          <Button
+            className={`${chip} px-3 py-1 font-medium`}
+            onClick={actions.toggleDebug}
+          >
+            debug
+          </Button>
+        </div>
       </footer>
     </div>
   );

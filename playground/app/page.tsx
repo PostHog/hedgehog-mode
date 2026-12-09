@@ -85,6 +85,7 @@ export default function Home() {
           spawnEachSkin,
           talk: () => sample(game?.getAllHedgehogs())?.interface.onClick(),
           hundy: () => game?.startHundy(),
+          toggleDebug: () => game?.setDebugging(!game.isDebugging),
         }}
       />
       {running && (

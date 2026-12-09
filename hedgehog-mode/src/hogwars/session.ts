@@ -45,7 +45,7 @@ const RESPAWN_MS = 3000;
 const PICKUP_EVERY_MS = 3500;
 const MAX_PICKUPS = 5;
 const PIZZA_HEALS = 40;
-// Your knockouts play in slow motion: this fraction of normal speed, for this
+// Your knockouts (and yours getting knocked out) play in slow motion: this fraction of normal speed, for this
 // long in real time, easing back to full speed over the second half.
 const SLOWMO_SPEED = 0.25;
 const SLOWMO_MS = 1200;
@@ -156,7 +156,11 @@ export class HogWars implements GameElement {
           return;
         }
         this.scoreboard.record(victim.options.id, killer?.options.id);
-        if (killer?.options.player && killer !== victim) {
+        // Including your own grenade: that deserves a replay too.
+        if (
+          victim.options.player ||
+          (killer?.options.player && killer !== victim)
+        ) {
           this.startSlowMo();
         }
         this.changed();

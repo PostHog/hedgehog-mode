@@ -9,9 +9,7 @@ import {
 } from "@posthog/hedgehog-mode";
 import { LandingPage } from "../components/LandingPage";
 import { sample, uniqueId } from "lodash";
-import { Button } from "../components/Button";
-import { useState } from "react";
-import Link from "next/link";
+import { useEffect, useState } from "react";
 
 // Some of every spawn come in giant (and rampage, like `giant`), some tiny.
 const GIANT_CHANCE = 0.1;
@@ -29,14 +27,22 @@ export default function Home() {
   const [game, setGame] = useState<HedgeHogMode | null>(null);
   // Unmounting the renderer destroys its game; remounting boots a fresh one.
   const [running, setRunning] = useState(true);
+  const [hogWars, setHogWars] = useState(false);
   const stop = () => {
     setRunning(false);
     setGame(null);
+    setHogWars(false);
   };
-  const spawnHedgehog = async (count: number) => {
+
+  useEffect(
+    () => game?.events.on("hogwars", ({ active }) => setHogWars(active)),
+    [game]
+  );
+
+  const spawn = async (count: number) => {
     for (let i = 0; i < count; i++) {
       // A stopped game is single-use: its pixi stage is gone, so spawning into
-      // it throws. Also covers "stop game" clicked mid-way through a batch.
+      // it throws. Also covers "log out" clicked mid-way through a batch.
       if (!game || game.isDestroyed) return;
       const hog = game.spawnHedgehog({
         id: uniqueId("hedgehog-"),
@@ -68,24 +74,18 @@ export default function Home() {
 
   return (
     <div>
-      <LandingPage />
-
-      {/* Dev controls. Deliberately not `.border`, so they're not platforms. */}
-      <div className="fixed bottom-4 right-4 z-20 flex flex-wrap justify-end gap-2 max-w-md">
-        <Button onClick={() => spawnHedgehog(1)}>Spawn hedgehog</Button>
-        <Button onClick={() => spawnHedgehog(100)}>Spawn 100</Button>
-        <Button onClick={spawnEachSkin}>One of each skin</Button>
-        <Button onClick={() => void game?.toggleHogWars()}>Hog wars</Button>
-        <Button onClick={() => (running ? stop() : setRunning(true))}>
-          {running ? "Stop game" : "Start game"}
-        </Button>
-        <Link href="/config">
-          <Button>Config</Button>
-        </Link>
-        <Link href="/static-rendering">
-          <Button>Static rendering</Button>
-        </Link>
-      </div>
+      {/* The page is the control panel: every button on it does the thing. */}
+      <LandingPage
+        actions={{
+          running,
+          toggleRunning: () => (running ? stop() : setRunning(true)),
+          hogWars,
+          toggleHogWars: () => void game?.toggleHogWars(),
+          spawn: (count) => void spawn(count),
+          spawnEachSkin,
+          talk: () => sample(game?.getAllHedgehogs())?.interface.onClick(),
+        }}
+      />
       {running && (
         <HedgehogModeRenderer
           config={{

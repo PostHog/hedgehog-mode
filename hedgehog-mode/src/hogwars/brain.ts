@@ -25,8 +25,8 @@ const DECIDE_MS = 150;
 const WALK = 2;
 const HURRY = 2.6;
 const STRAFE = 1.4;
-// Below this much health a bot goes looking for pizza.
-const HUNGRY = 45;
+// Below this much of its health a bot goes looking for pizza.
+const HUNGRY = 0.45;
 // Revenge: whoever hit us in the last few seconds becomes the target.
 const GRUDGE_MS = 3000;
 
@@ -130,10 +130,10 @@ export class Brain {
 
     const weapon = session.weaponOf(this.hog);
     const pizza =
-      this.hog.health < HUNGRY &&
+      this.hog.health < session.maxHealthOf(this.hog) * HUNGRY &&
       session.nearestPickup(this.hog, (kind) => kind === "pizza", 900);
     const upgrade =
-      weapon?.kind === "gun" &&
+      weapon?.kind === session.defaultWeaponOf(this.hog) &&
       session.nearestPickup(this.hog, (kind) => kind !== "pizza", 650);
     const wanted = pizza || upgrade;
     if (wanted) {

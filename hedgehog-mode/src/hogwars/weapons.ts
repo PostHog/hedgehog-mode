@@ -139,7 +139,7 @@ export class Weapon implements HeldItem {
   get ready(): boolean {
     return (
       this.session.game.clock.now - this.lastFiredAt >=
-      this.definition.cooldownMs
+      this.definition.cooldownMs * this.session.cooldownScaleOf(this.hog)
     );
   }
 
@@ -189,7 +189,7 @@ export class Weapon implements HeldItem {
     }
     this.ammo--;
     if (this.ammo <= 0) {
-      this.session.equip(this.hog, "gun");
+      this.session.equip(this.hog, this.session.defaultWeaponOf(this.hog));
     }
     this.session.changed();
   }

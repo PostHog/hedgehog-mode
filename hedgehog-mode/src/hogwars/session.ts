@@ -34,6 +34,13 @@ const BOTS = 5;
 // Share of bots that drop in at double size. Giants rampage like the `giant`
 // cheat's, so whatever they land on gets knocked off the page.
 const GIANT_CHANCE = 0.2;
+// Giants are mini-bosses: a bazooka for life (it's what they fall back to when
+// the ammo runs out), double the health, and half the rate of fire.
+const GIANT = {
+  health: 200,
+  weapon: "bazooka" as WeaponKind,
+  cooldownScale: 2,
+};
 const RESPAWN_MS = 3000;
 const PICKUP_EVERY_MS = 3500;
 const MAX_PICKUPS = 5;
@@ -177,6 +184,20 @@ export class HogWars implements GameElement {
     return [...this.weapons.keys()].filter((hog) => !hog.isDead);
   }
 
+  maxHealthOf(hog: HedgehogActor): number {
+    return hog.isGiant ? GIANT.health : HEDGEHOG_MAX_HEALTH;
+  }
+
+  /** What a hog holds when it has nothing better: what it spawns with. */
+  defaultWeaponOf(hog: HedgehogActor): WeaponKind {
+    return hog.isGiant ? GIANT.weapon : "gun";
+  }
+
+  /** Multiplies every weapon's cooldown. */
+  cooldownScaleOf(hog: HedgehogActor): number {
+    return hog.isGiant ? GIANT.cooldownScale : 1;
+  }
+
   weaponOf(hog: HedgehogActor): Weapon | undefined {
     return this.weapons.get(hog);
   }
@@ -287,10 +308,10 @@ export class HogWars implements GameElement {
   collect(hog: HedgehogActor, pickup: Pickup): boolean {
     const at = pickup.position;
     if (pickup.kind === "pizza") {
-      if (hog.health >= HEDGEHOG_MAX_HEALTH) {
+      if (hog.health >= this.maxHealthOf(hog)) {
         return false;
       }
-      hog.health = Math.min(HEDGEHOG_MAX_HEALTH, hog.health + PIZZA_HEALS);
+      hog.health = Math.min(this.maxHealthOf(hog), hog.health + PIZZA_HEALS);
       popText(this, at, "+pizza", 0x7ed957);
     } else {
       this.equip(hog, pickup.kind);
@@ -387,10 +408,10 @@ export class HogWars implements GameElement {
       if (this.weapons.has(hog) || hog.isDead || !hog.rigidBody) {
         continue;
       }
-      hog.health = HEDGEHOG_MAX_HEALTH;
+      hog.health = this.maxHealthOf(hog);
       hog.ai.enable(false);
       hog.onLethalDamage = (source) => this.knockOut(hog, source);
-      this.equip(hog, "gun");
+      this.equip(hog, this.defaultWeaponOf(hog));
       const name = hog.options.player ? "you" : this.nextName();
       this.names.set(hog, name);
       this.scoreboard.name(hog.options.id, name);
@@ -439,7 +460,8 @@ export class HogWars implements GameElement {
       if (this.stopped) {
         return;
       }
-      this.equip(hog, "gun");
+      hog.health = this.maxHealthOf(hog);
+      this.equip(hog, this.defaultWeaponOf(hog));
       this.changed();
     });
     this.changed();
@@ -600,7 +622,7 @@ export class HogWars implements GameElement {
       const x = (min.x + max.x) / 2 - width / 2;
       // Above the art, not the hitbox: a giant's art reaches higher than its body.
       const y = min.y - 14 * Math.abs(hog.sprite.scale.y);
-      const health = Math.max(0, hog.health / HEDGEHOG_MAX_HEALTH);
+      const health = Math.max(0, hog.health / this.maxHealthOf(hog));
       const color =
         health > 0.6 ? 0x7ed957 : health > 0.3 ? 0xf9bd2b : 0xff4040;
       g.rect(x - 1, y - 1, width + 2, 6).fill({ color: 0x000000, alpha: 0.6 });
@@ -636,7 +658,7 @@ export class HogWars implements GameElement {
       them,
       leaderboard: this.scoreboard.leaderboard(3),
       health: Math.max(0, Math.round(player?.health ?? 0)),
-      maxHealth: HEDGEHOG_MAX_HEALTH,
+      maxHealth: player ? this.maxHealthOf(player) : HEDGEHOG_MAX_HEALTH,
       weapon: weapon?.kind ?? null,
       ammo: weapon && Number.isFinite(weapon.ammo) ? weapon.ammo : null,
       knockedOut: !!player?.isDead,

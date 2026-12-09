@@ -37,6 +37,7 @@ export class FlameActor extends Actor {
   };
 
   fadeValue = 0;
+  private removed = false;
 
   collisionFilter = {
     category: COLLISIONS.PROJECTILE,
@@ -65,9 +66,7 @@ export class FlameActor extends Actor {
         fadeValue: 1,
         duration: 1,
         ease: "power2.in",
-        onComplete: () => {
-          this.game.world.removeElement(this);
-        },
+        onComplete: () => this.extinguish(),
       });
     }, 1000);
 
@@ -90,7 +89,20 @@ export class FlameActor extends Actor {
     // }
   }
 
+  /** Remove the flame now. Safe to call more than once. */
+  extinguish(): void {
+    if (this.removed) {
+      return;
+    }
+    this.game.world.removeElement(this);
+  }
+
   beforeUnload(): void {
+    if (this.removed) {
+      return;
+    }
+    this.removed = true;
+    gsap.killTweensOf(this);
     TOTAL_NUM_FLAMES--;
   }
 }

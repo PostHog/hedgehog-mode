@@ -27,6 +27,7 @@ export class Terrain implements GameElement {
   private readonly heightmap: number[] = []; // y-values (from bottom)
   private readonly noise2D: (x: number, y: number) => number;
   private readonly game: Game;
+  private unloaded = false;
 
   constructor(game: Game, opts: TerrainOpts = {}) {
     this.game = game;
@@ -88,6 +89,25 @@ export class Terrain implements GameElement {
     /* nothing - terrain is static apart from craters */
   }
 
+  /** horizontal resolution of the heightmap (px) */
+  get segmentWidth(): number {
+    return this.opts.segmentWidth;
+  }
+
+  /** ground height of a heightmap column, in px from the bottom of the screen */
+  heightAt(column: number): number {
+    const i = Math.max(0, Math.min(this.heightmap.length - 1, column));
+    return this.heightmap[i];
+  }
+
+  /** screen-space y of the ground surface at a given x */
+  surfaceY(x: number): number {
+    return (
+      window.innerHeight -
+      this.heightAt(Math.round(x / this.opts.segmentWidth))
+    );
+  }
+
   /* ------------------------------------------------------------------ */
   /*  Generation + helpers                                               */
 
@@ -119,6 +139,9 @@ export class Terrain implements GameElement {
   }
 
   public buildGraphics() {
+    if (this.unloaded) {
+      return;
+    }
     const g = this.graphics;
     g.clear();
 
@@ -239,7 +262,17 @@ export class Terrain implements GameElement {
 
   /** graphics + rigid body need refreshing after craters */
   public rebuild() {
+    if (this.unloaded) {
+      return;
+    }
     this.buildGraphics();
     this.buildRigidBody();
+  }
+
+  /** Take the old ground off screen, so it does not show behind the next level */
+  beforeUnload(): void {
+    this.unloaded = true;
+    this.game.world.container.removeChild(this.graphics);
+    this.graphics.destroy();
   }
 }

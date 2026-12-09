@@ -7,6 +7,7 @@ import { GameOverUI } from "./components/GameOverUI";
 import { GameHealthAndPoints } from "./components/GameHealthAndPoints";
 import { GameLogo } from "./components/GameLogo";
 import { GameSprite } from "./components/GameSprite";
+import { MonsoonForecast } from "./components/MonsoonForecast";
 
 export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
   /** force a repaint ~10×/sec so the numbers tick up in real-time */
@@ -65,6 +66,7 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
     <div className="EntryUI">
       {!consoleVisible && !gameOverVisible && (
         <>
+          <MonsoonForecast game={game} />
           <div className="Scoreboard text-beige">
             <GameHealthAndPoints
               game={game}

@@ -127,6 +127,15 @@ export class GlobalKeyboardListeners {
         },
       },
       {
+        // Monsoon mod: call the storm in, or send it away
+        keys: ["m", "o", "n", "s", "o", "o", "n"],
+        action: () => this.game.world.monsoon?.summon(),
+      },
+      {
+        keys: ["s", "u", "n", "n", "y"],
+        action: () => this.game.world.monsoon?.clearSkies(),
+      },
+      {
         keys: ["f", "a", "s", "t"],
         action: () => {
           this.game.setSpeed(this.game.engine.timing.timeScale === 2 ? 1 : 2);

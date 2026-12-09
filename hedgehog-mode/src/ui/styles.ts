@@ -797,6 +797,36 @@ const pixelCornersGray2 = `
     user-select: none;
     pointer-events: none;
   }
+  .Forecast {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    padding: 6px 10px;
+    font-family: monospace;
+    font-weight: 600;
+    text-transform: uppercase;
+    background: #593a17c9;
+    border-radius: 4px;
+    z-index: 10000;
+    user-select: none;
+    pointer-events: none;
+  }
+  .MonsoonToggle {
+    display: block;
+    margin: 1.25rem 0 0 1.5rem;
+    padding: 6px 10px;
+    font-family: monospace;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--game-color-text-dark);
+    background: var(--game-color-background-dark);
+    border: 2px solid var(--game-color-text-dark);
+    cursor: pointer;
+  }
+  .MonsoonToggle--on {
+    color: #f3ead8;
+    background: #3f7fae;
+  }
   .BottomLogo {
     position: fixed;
     bottom: 8px;

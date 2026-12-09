@@ -21,6 +21,9 @@ import { Accessory } from "./items/Accessory";
 import { FloatingPlatform } from "./items/FloatingPlatform";
 import { GameOver } from "./game-over";
 import { Container } from "pixi.js";
+import { Terrain } from "./items/Terrain";
+import { Monsoon } from "./mods/monsoon/Monsoon";
+import { isMonsoonEnabled } from "./mods/monsoon/settings";
 
 export class GameWorld {
   elements: GameElement[] = []; // TODO: Type better
@@ -30,6 +33,7 @@ export class GameWorld {
   kills: number = 0;
   container: Container;
   gameOverContainer?: GameOver;
+  monsoon?: Monsoon;
   constructor(private game: Game) {
     this.game = game;
     this.container = new Container();
@@ -48,6 +52,7 @@ export class GameWorld {
   load() {
     this.game.app.stage.addChild(this.container);
     new MainLevel(this.game).load();
+    this.setMonsoon(isMonsoonEnabled());
     this.spawnPlatformsForWave();
 
     this.setTimeout(() => {
@@ -119,6 +124,20 @@ export class GameWorld {
 
   addElement(element: GameElement) {
     this.elements.push(element);
+  }
+
+  /** Switch the Monsoon mod on or off. It always follows the newest terrain. */
+  setMonsoon(enabled: boolean): void {
+    if (this.monsoon) {
+      this.removeElement(this.monsoon);
+    }
+    const terrain = this.elements
+      .filter((el): el is Terrain => el instanceof Terrain)
+      .pop();
+    if (enabled && terrain) {
+      this.monsoon = new Monsoon(this.game, terrain);
+      this.addElement(this.monsoon);
+    }
   }
 
   public spawnActor(actor: Actor): void {
@@ -213,6 +232,10 @@ export class GameWorld {
     }
     this.elements = this.elements.filter((el) => el != element);
     this.game.log(`Removed element. Elements left: ${this.elements.length}`);
+
+    if (element === this.monsoon) {
+      this.monsoon = undefined;
+    }
 
     if (element instanceof HedgehogActor && !element.options.player) {
       this.onRemoveEnemy(element);

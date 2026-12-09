@@ -14,7 +14,7 @@ export default function Home() {
   const [game, setGame] = useState<HedgeHogMode | null>(null);
   const spawnHedgehog = async (count: number) => {
     for (let i = 0; i < count; i++) {
-      game?.spawnHedgehog({
+      game?.world.spawnHedgehog({
         id: `hedgehog-${i}`,
         controls_enabled: false,
         accessories: getRandomAccessoryCombo(),

@@ -6,6 +6,7 @@ import { GameControls } from "./GameControls";
 import { GameLogo } from "./GameLogo";
 import { GameOptions } from "./GameOptions";
 import { GameHealthAndPoints } from "./GameHealthAndPoints";
+import { MonsoonToggle } from "./MonsoonToggle";
 
 interface GameConsoleProps {
   game: HedgeHogMode;
@@ -105,6 +106,7 @@ export function GameConsole({ game, visible, onClose }: GameConsoleProps) {
                 outfitsAction={() => {}}
                 shareAction={() => {}}
               />
+              <MonsoonToggle game={game} />
             </div>
           </div>
         </div>

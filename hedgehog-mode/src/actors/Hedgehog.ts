@@ -70,6 +70,8 @@ export const COLOR_TO_FILTER_MAP: Record<
 export class HedgehogActor extends Actor {
   jumps = 0;
   walkSpeed = 0;
+  // Multiplies walking speed. Mods use it for things like wading through water
+  speedModifier = 1;
   ropeConstraint?: Constraint;
   accessorySprites: { [key: string]: Sprite } = {};
   overlayAnimation?: AnimatedSprite;
@@ -229,6 +231,18 @@ export class HedgehogActor extends Actor {
     });
   }
 
+  extinguish(): void {
+    if (!this.isOnFire) {
+      return;
+    }
+    clearTimeout(this.fireTimer);
+    this.fireTimer = undefined;
+    if (this.overlayAnimation) {
+      this.sprite!.removeChild(this.overlayAnimation);
+      this.overlayAnimation = undefined;
+    }
+  }
+
   jump(): void {
     const MAX_JUMPS = 2;
     if (this.jumps + 1 > MAX_JUMPS) {
@@ -266,7 +280,7 @@ export class HedgehogActor extends Actor {
     AudioManager.getInstance().play(ActionSound.FIRE);
   }
 
-  receiveDamage(amount: number, source: Actor): void {
+  receiveDamage(amount: number, source: Pick<Actor, "rigidBody">): void {
     // Move away from the source
     const xDirection =
       source.rigidBody!.position.x > this.rigidBody!.position.x ? 1 : -1;
@@ -409,7 +423,7 @@ export class HedgehogActor extends Actor {
 
     super.update(ticker);
 
-    const xForce = this.walkSpeed;
+    const xForce = this.walkSpeed * this.speedModifier;
 
     if (xForce !== 0) {
       this.setVelocity({

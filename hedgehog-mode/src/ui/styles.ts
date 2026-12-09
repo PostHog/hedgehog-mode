@@ -36,6 +36,15 @@ export const styles = `
     z-index: 1;
   }
 
+  /* Hog Wars owns the mouse: above sticky navs and the like, UI on top. */
+  .GameContainer--hogwars {
+    z-index: 2147483000;
+  }
+
+  .GameContainer--hogwars ~ .GameUI {
+    z-index: 2147483001;
+  }
+
   .GameContainer--hovering {
     cursor: pointer;
   }

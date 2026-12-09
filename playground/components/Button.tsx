@@ -6,7 +6,10 @@ export const Button = ({
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) => {
   return (
     <button
-      className="p-2 text-white transition-colors bg-orange-500 border rounded-md hover:bg-orange-600"
+      // A clicked button keeps focus, and space (jump) would then press it
+      // again. Mouse clicks don't focus; Tab still does.
+      onMouseDown={(e) => e.preventDefault()}
+      className="px-2.5 py-1.5 text-xs font-bold text-white transition-colors bg-black/80 rounded-md shadow hover:bg-black"
       {...props}
     >
       {children}

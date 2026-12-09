@@ -31,6 +31,9 @@ import { Scoreboard, ScoreLine } from "./scoreboard";
 import { Weapon, WEAPONS, WeaponKind } from "./weapons";
 
 const BOTS = 5;
+// Share of bots that drop in at double size. Giants rampage like the `giant`
+// cheat's, so whatever they land on gets knocked off the page.
+const GIANT_CHANCE = 0.2;
 const RESPAWN_MS = 3000;
 const PICKUP_EVERY_MS = 3500;
 const MAX_PICKUPS = 5;
@@ -414,6 +417,9 @@ export class HogWars implements GameElement {
       accessories: getRandomAccessoryCombo(),
       color: sample(HedgehogActorColorOptions),
     });
+    if (Math.random() < GIANT_CHANCE) {
+      bot.setScale(2);
+    }
     this.bots.add(bot);
   }
 
@@ -592,7 +598,8 @@ export class HogWars implements GameElement {
       const { min, max } = hog.rigidBody!.bounds;
       const width = 30;
       const x = (min.x + max.x) / 2 - width / 2;
-      const y = min.y - 14;
+      // Above the art, not the hitbox: a giant's art reaches higher than its body.
+      const y = min.y - 14 * Math.abs(hog.sprite.scale.y);
       const health = Math.max(0, hog.health / HEDGEHOG_MAX_HEALTH);
       const color =
         health > 0.6 ? 0x7ed957 : health > 0.3 ? 0xf9bd2b : 0xff4040;

@@ -34,6 +34,10 @@ const RESPAWN_MS = 3000;
 const PICKUP_EVERY_MS = 3500;
 const MAX_PICKUPS = 5;
 const PIZZA_HEALS = 40;
+// Your knockouts play in slow motion: this fraction of normal speed, for this
+// long in real time, easing back to full speed over the second half.
+const SLOWMO_SPEED = 0.25;
+const SLOWMO_MS = 1200;
 // Aim assist: how far either side of facing, and how far away, it looks.
 const ASSIST_CONE = (35 * Math.PI) / 180;
 const ASSIST_RANGE = 900;
@@ -109,6 +113,7 @@ export class HogWars implements GameElement {
   private dirty = true;
   private playerTarget?: HedgehogActor;
   private stopped = false;
+  private slowMo?: { from: number; startedAt: number };
 
   constructor(readonly game: HedgehogModeInterface) {
     const { gravity } = game.engine;
@@ -141,6 +146,9 @@ export class HogWars implements GameElement {
           return;
         }
         this.scoreboard.record(victim.options.id, killer?.options.id);
+        if (killer?.options.player && killer !== victim) {
+          this.startSlowMo();
+        }
         this.changed();
       })
     );
@@ -302,6 +310,7 @@ export class HogWars implements GameElement {
   // --- Lifecycle ---
 
   update(ticker: UpdateTicker): void {
+    this.updateSlowMo();
     this.enlistNewcomers();
     this.brains.forEach((brain) => brain.update(ticker));
     this.assistPlayerAim();
@@ -319,6 +328,10 @@ export class HogWars implements GameElement {
     }
     this.stopped = true;
     this.teardown.forEach((fn) => fn());
+    if (this.slowMo) {
+      this.game.setSpeed(this.slowMo.from);
+      this.slowMo = undefined;
+    }
 
     for (const [hog, weapon] of this.weapons) {
       weapon.destroy();
@@ -421,6 +434,37 @@ export class HogWars implements GameElement {
       this.changed();
     });
     this.changed();
+  }
+
+  /** A chain of knockouts keeps it going, from the speed before the first. */
+  private startSlowMo(): void {
+    const from = this.slowMo?.from ?? this.game.engine.timing.timeScale;
+    if (from === 0) {
+      return;
+    }
+    this.slowMo = { from, startedAt: performance.now() };
+    this.game.setSpeed(from * SLOWMO_SPEED);
+  }
+
+  // Real time, not game time: game time is the thing being slowed.
+  private updateSlowMo(): void {
+    if (!this.slowMo) {
+      return;
+    }
+    const { from, startedAt } = this.slowMo;
+    // Somebody paused the game: don't fight them over the speed.
+    if (this.game.engine.timing.timeScale === 0) {
+      this.slowMo = undefined;
+      return;
+    }
+    const t = (performance.now() - startedAt) / SLOWMO_MS;
+    if (t >= 1) {
+      this.slowMo = undefined;
+      this.game.setSpeed(from);
+      return;
+    }
+    const ease = Math.max(0, t * 2 - 1) ** 2;
+    this.game.setSpeed(from * (SLOWMO_SPEED + (1 - SLOWMO_SPEED) * ease));
   }
 
   private spawnPickup(): void {

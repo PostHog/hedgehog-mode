@@ -11,7 +11,9 @@ import { shuffle } from "../misc/utils";
 const MAX_SHOVED = 40;
 // How long it tumbles before it gets embarrassed and goes home.
 const SETTLE_DELAY_S = 1.6;
-const RETURN_DURATION_S = 1.2;
+// Going home is a vanish and reappear, not a trip back across the page.
+const FADE_OUT_S = 0.4;
+const FADE_IN_S = 0.35;
 // Elements bigger than this share of the viewport are page scaffolding rather
 // than furniture, and watching a whole layout wrapper cartwheel just reads as
 // broken.
@@ -75,6 +77,11 @@ export class ShovedElement implements GameElement {
   private scroller: HTMLElement | null;
   private offset = { dx: 0, dy: 0, angle: 0 };
   private settling = false;
+  // Back in its spot (invisibly), fading in.
+  private home = false;
+  // 0..1, multiplied onto the opacity it had before we touched it.
+  private fade = 1;
+  private baseOpacity: number;
   private elapsed = 0;
   // Inline styles as we found them, so we can hand the element back untouched.
   private originalStyles: {
@@ -82,6 +89,7 @@ export class ShovedElement implements GameElement {
     rotate: string;
     transition: string;
     willChange: string;
+    opacity: string;
   };
 
   /**
@@ -163,10 +171,12 @@ export class ShovedElement implements GameElement {
       rotate: ref.style.rotate,
       transition: ref.style.transition,
       willChange: ref.style.willChange,
+      opacity: ref.style.opacity,
     };
+    this.baseOpacity = parseFloat(getComputedStyle(ref).opacity) || 1;
     // Host transitions would fight our movement properties every frame.
     ref.style.transition = "none";
-    ref.style.willChange = "translate, rotate";
+    ref.style.willChange = "translate, rotate, opacity";
 
     this.rigidBody = Matter.Bodies.rectangle(
       this.anchor.x,
@@ -214,6 +224,9 @@ export class ShovedElement implements GameElement {
     // Individual transform properties compose with the host's `transform`.
     this.ref.style.translate = `${this.offset.dx.toFixed(2)}px ${this.offset.dy.toFixed(2)}px`;
     this.ref.style.rotate = `${this.offset.angle.toFixed(4)}rad`;
+    if (this.settling) {
+      this.ref.style.opacity = (this.baseOpacity * this.fade).toFixed(3);
+    }
   }
 
   update(ticker: UpdateTicker): void {
@@ -223,8 +236,8 @@ export class ShovedElement implements GameElement {
       return;
     }
 
-    if (this.settling) {
-      // gsap owns the offset while it springs home.
+    if (this.home) {
+      // Parked at zero offset while gsap fades it back in.
       this.applyTransform();
       return;
     }
@@ -240,30 +253,35 @@ export class ShovedElement implements GameElement {
     this.applyTransform();
 
     this.elapsed += ticker.deltaTime;
-    if (this.elapsed >= SETTLE_DELAY_S) {
+    if (!this.settling && this.elapsed >= SETTLE_DELAY_S) {
       this.settle();
     }
   }
 
-  /** Spring back into place, then take ourselves out of the game. */
+  /**
+   * Fade out wherever it landed (still tumbling), jump home while invisible,
+   * fade back in, then take ourselves out of the game.
+   */
   private settle(): void {
     this.settling = true;
-    gsap.to(this.offset, {
-      dx: 0,
-      dy: 0,
-      angle: 0,
-      duration: RETURN_DURATION_S,
-      ease: "elastic.out(1, 0.5)",
-      onComplete: () => this.game.removeElement(this),
-    });
+    gsap
+      .timeline({ onComplete: () => this.game.removeElement(this) })
+      .to(this, { fade: 0, duration: FADE_OUT_S, ease: "power1.in" })
+      .call(() => {
+        this.home = true;
+        this.offset.dx = this.offset.dy = this.offset.angle = 0;
+      })
+      .to(this, { fade: 1, duration: FADE_IN_S, ease: "power1.out" });
   }
 
   beforeUnload(): void {
+    gsap.killTweensOf(this);
     // However we got here, the page gets its element back exactly as it was.
     this.ref.style.translate = this.originalStyles.translate;
     this.ref.style.rotate = this.originalStyles.rotate;
     this.ref.style.transition = this.originalStyles.transition;
     this.ref.style.willChange = this.originalStyles.willChange;
+    this.ref.style.opacity = this.originalStyles.opacity;
     SHOVED_BY_ELEMENT.delete(this.ref);
     TOTAL_SHOVED--;
   }

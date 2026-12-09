@@ -1,6 +1,6 @@
 import Matter from "matter-js";
 import gsap from "gsap";
-import { AnimatedSprite, Container, Graphics, Text } from "pixi.js";
+import { AnimatedSprite, Container, Graphics } from "pixi.js";
 import { Actor } from "../actors/Actor";
 import type { HedgehogActor } from "../actors/Hedgehog";
 import { SyncedPlatform } from "../items/SyncedPlatform";
@@ -282,32 +282,37 @@ export function blast(session: HogWars, at: Vec, radius: number): void {
   }
 }
 
-/** A word that floats up and fades: "+bazooka", "KO". */
+/**
+ * A word that floats up and fades: "+bazooka", "KO". DOM, not pixi `Text`: the
+ * engine's renderer doesn't register pixi's text pipes, and the speech bubbles
+ * are DOM already.
+ */
 export function popText(
   session: HogWars,
   at: Vec,
   text: string,
   color: number
 ): void {
-  const label = new Text({
-    text,
-    style: {
-      fontFamily: "monospace",
-      fontSize: 14,
-      fontWeight: "bold",
-      fill: color,
-      stroke: { color: 0x000000, width: 3 },
-    },
+  const label = document.createElement("div");
+  label.textContent = text;
+  Object.assign(label.style, {
+    position: "fixed",
+    left: `${at.x}px`,
+    top: `${at.y}px`,
+    font: "bold 14px monospace",
+    color: `#${color.toString(16).padStart(6, "0")}`,
+    textShadow: "0 0 2px #000, 0 0 2px #000, 0 0 2px #000",
+    whiteSpace: "nowrap",
+    pointerEvents: "none",
   });
-  label.anchor.set(0.5);
-  label.position.set(at.x, at.y);
-  session.game.app.stage.addChild(label);
+  session.game.app.canvas.parentElement?.appendChild(label);
+  gsap.set(label, { xPercent: -50, yPercent: -50 });
   gsap.to(label, {
-    y: at.y - 40,
-    alpha: 0,
+    y: -40,
+    opacity: 0,
     duration: 1.1,
     ease: "power1.out",
-    onComplete: () => label.destroy(),
+    onComplete: () => label.remove(),
   });
 }
 

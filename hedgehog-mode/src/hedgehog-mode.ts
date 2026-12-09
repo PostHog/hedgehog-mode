@@ -469,8 +469,9 @@ export class HedgeHogMode implements HedgehogModeInterface {
   }
 
   setSpeed(speed: number) {
+    // gsap is driven off the already-scaled elapsed time in afterUpdate, so
+    // giving its timeline the scale too would slow tweens twice.
     this.engine.timing.timeScale = speed;
-    gsap.globalTimeline.timeScale(speed);
   }
 
   removeElement(element: GameElement): void {

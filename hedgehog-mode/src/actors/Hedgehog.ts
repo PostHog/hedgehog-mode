@@ -44,6 +44,10 @@ const FLAG_WAVE_SPEED = Math.PI * 3;
 // way. Below it he holds his current facing (hysteresis), so the jittery near-
 // zero velocities at the bottom and apexes of a swing don't make him flicker.
 const SWING_FACING_VELOCITY = 2;
+// A hog nobody's driving turns round at most this often (ms of game time).
+// Whatever confuses the AI, he can't flip back and forth fast enough to look
+// like he's spinning. The player's own keys and mouse turn him straight away.
+const MIN_TURN_MS = 250;
 
 // How long a rampage lasts before he calms down and pretends it never happened.
 const RAMPAGE_DURATION_MS = 20000;
@@ -309,6 +313,9 @@ export class HedgehogActor extends Actor {
   // the hitbox is below `below` (the bottom of the one he was standing on), or
   // `until` (game time) if something else happens to him on the way down.
   private dropping?: { below: number; until: number };
+  // The way he's been asked to face, and when he last turned (see turn()).
+  private facing?: "left" | "right";
+  private turnedAt = -Infinity;
 
   /**
    * Fall through the platform underfoot, like the player holding down, but
@@ -654,10 +661,21 @@ export class HedgehogActor extends Actor {
   }
 
   setDirection(direction: "left" | "right"): void {
-    if (direction === "left" && this.sprite!.scale.x > 0) {
-      this.sprite!.scale.x *= -1;
-    } else if (direction !== "left" && this.sprite!.scale.x < 0)
-      this.sprite!.scale.x *= -1;
+    this.facing = direction;
+    this.turn();
+  }
+
+  /** Face the way last asked, if he's allowed to turn yet (MIN_TURN_MS). */
+  private turn(): void {
+    if (!this.facing || this.facing === this.getDirection()) {
+      return;
+    }
+    const now = this.game.clock.now;
+    if (!this.options.controls_enabled && now - this.turnedAt < MIN_TURN_MS) {
+      return;
+    }
+    this.turnedAt = now;
+    this.sprite!.scale.x *= -1;
     this.syncFlag();
   }
 
@@ -666,6 +684,10 @@ export class HedgehogActor extends Actor {
   }
 
   update(ticker: UpdateTicker): void {
+    // A turn held back by MIN_TURN_MS happens once it's allowed.
+    if (this.sprite) {
+      this.turn();
+    }
     let mask = this.skinDefinition.collisionMask;
 
     if (

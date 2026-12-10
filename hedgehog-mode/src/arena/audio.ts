@@ -14,7 +14,6 @@ const SOUNDS = [
   "blast_shot",
   "explosion",
   "hit",
-  "pain",
   "oof",
   "die",
   "jump",
@@ -33,8 +32,6 @@ const OTHERS_VOLUME = 0.4;
 // The same sound again inside this is the same sound (a wave of bots all
 // firing on one frame).
 const SAME_SOUND_MS = 40;
-// Except your yelps: a burst of gunfire is one "ow", not fifteen.
-const GAPS: Partial<Record<Sound, number>> = { pain: 400 };
 
 export class ArenaAudio {
   muted = false;
@@ -73,9 +70,7 @@ export class ArenaAudio {
         this.play("explosion", Math.max(0.7, loudness(owner)))
       ),
       events.on("damage", ({ victim, source }) =>
-        victim.options.player
-          ? this.play("pain")
-          : this.play("hit", loudness(source))
+        this.play("hit", loudness(victim, source))
       ),
       events.on("death", ({ victim, killer }) =>
         victim.options.player
@@ -118,8 +113,7 @@ export class ArenaAudio {
       return;
     }
     const now = performance.now();
-    const gap = GAPS[sound] ?? SAME_SOUND_MS;
-    if (now - (this.lastPlayed.get(sound) ?? -Infinity) < gap) {
+    if (now - (this.lastPlayed.get(sound) ?? -Infinity) < SAME_SOUND_MS) {
       return;
     }
     this.lastPlayed.set(sound, now);

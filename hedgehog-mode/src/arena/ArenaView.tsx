@@ -11,7 +11,8 @@ import type { HedgehogModeConfig } from "../types";
 import { HedgehogModeUI } from "../ui/GameUI";
 import { useHogWars } from "../ui/components/HogWarsHUD";
 import { sample } from "../misc/utils";
-import { MODS, RunningMod } from "../mods";
+import type { RunningMod } from "../mods";
+import { MOD_IDS, ModId } from "../mods/settings";
 import { Arena, ArenaSnapshot } from "./arena";
 import { arenaStyles } from "./styles";
 
@@ -31,7 +32,7 @@ const TITLE: ArenaSnapshot = {
   phase: "title",
   seed: 0,
   muted: false,
-  mods: {},
+  mods: { monsoon: false },
   wave: 1,
   knockouts: 0,
   between: false,
@@ -133,7 +134,13 @@ export default function ArenaView({
   );
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => arena?.key(e.key);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        arena?.togglePause();
+      } else if (e.key === "m") {
+        arena?.toggleMute();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [arena]);
@@ -273,7 +280,7 @@ function TitleScreen({
   mods: ArenaSnapshot["mods"];
   onStart: () => void;
   onReroll: () => void;
-  onToggleMod: (id: string) => void;
+  onToggleMod: (id: ModId) => void;
   onLeave?: () => void;
 }) {
   return (
@@ -322,9 +329,9 @@ function TitleScreen({
         )}
       </div>
       <div className="ArenaButtons">
-        {MODS.map(({ id, name }) => (
+        {MOD_IDS.map((id) => (
           <ArenaButton key={id} quiet onClick={() => onToggleMod(id)}>
-            {name} mod: {mods[id] ? "on" : "off"}
+            {id} mod: {mods[id] ? "on" : "off"}
           </ArenaButton>
         ))}
       </div>

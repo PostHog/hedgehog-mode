@@ -1,11 +1,12 @@
 import { Container, Sprite } from "pixi.js";
 import { createElement } from "react";
-import type { HedgehogActor } from "../../actors/Hedgehog";
+import { HedgehogActor } from "../../actors/Hedgehog";
 import { FloatingPlatform } from "../../arena/platforms";
 import { COLUMN } from "../../arena/terrain";
 import { FlameActor } from "../../items/Flame";
+import { SyncedPlatform, solidPlatforms } from "../../items/SyncedPlatform";
 import type { HedgehogModeInterface, UpdateTicker } from "../../types";
-import type { Mod, ModContext, RunningMod } from "..";
+import type { ModContext, RunningMod } from "..";
 import { Crops } from "./Crops";
 import { Forecast } from "./Forecast";
 import { Lightning } from "./Lightning";
@@ -44,6 +45,12 @@ const PHASES: Record<
 
 const FIRST_CLEAR = 10; // s before the first monsoon, so it shows up early
 const GRASS_CAP = 10; // px of grass drawn above a floating platform's body
+
+/** The arena's floating islands, or a page's elements. */
+type Platform = FloatingPlatform | SyncedPlatform;
+const topOf = (platform: Platform) =>
+  platform.rigidBody.bounds.min.y -
+  (platform instanceof FloatingPlatform ? GRASS_CAP : 0);
 
 const WADE_DEPTH = 5; // px of water before a hedgehog is slowed
 const WADE_SPEED = 0.6;
@@ -110,7 +117,7 @@ export class Monsoon implements RunningMod {
   private puddles: Puddles;
   private crops: Crops;
 
-  private platforms: FloatingPlatform[] = [];
+  private platforms: Platform[] = [];
   private hedgehogs: HedgehogActor[] = [];
   private soaked = new WeakMap<HedgehogActor, number>();
   private stuck = new WeakMap<HedgehogActor, { from: number; time: number }>();
@@ -242,7 +249,10 @@ export class Monsoon implements RunningMod {
   }
 
   private findActors(): void {
-    this.platforms = this.ctx.find(FloatingPlatform);
+    this.platforms = [
+      ...this.ctx.find(FloatingPlatform),
+      ...solidPlatforms(this.game.elements),
+    ];
     this.hedgehogs = this.game
       .getAllHedgehogs()
       .filter((hedgehog) => hedgehog.rigidBody);
@@ -257,12 +267,13 @@ export class Monsoon implements RunningMod {
 
   private blockers(): RainBlocker[] {
     const blockers: RainBlocker[] = [];
-    for (const { rigidBody } of this.platforms) {
+    for (const platform of this.platforms) {
+      const { bounds } = platform.rigidBody;
       blockers.push({
-        minX: rigidBody.bounds.min.x,
-        maxX: rigidBody.bounds.max.x,
-        top: rigidBody.bounds.min.y - GRASS_CAP,
-        bottom: rigidBody.bounds.max.y,
+        minX: bounds.min.x,
+        maxX: bounds.max.x,
+        top: topOf(platform),
+        bottom: bounds.max.y,
       });
     }
     for (const hedgehog of this.hedgehogs) {
@@ -443,15 +454,16 @@ export class Monsoon implements RunningMod {
   private strikeTarget(x: number): {
     x: number;
     y: number;
-    hit?: FloatingPlatform | HedgehogActor;
+    hit?: Platform | HedgehogActor;
   } {
     let y = this.puddles.surfaceY(x);
-    let hit: FloatingPlatform | HedgehogActor | undefined;
+    let hit: Platform | HedgehogActor | undefined;
 
     for (const platform of this.platforms) {
       const { min, max } = platform.rigidBody.bounds;
-      if (x >= min.x && x <= max.x && min.y - GRASS_CAP < y) {
-        y = min.y - GRASS_CAP;
+      const top = topOf(platform);
+      if (x >= min.x && x <= max.x && top < y) {
+        y = top;
         hit = platform;
       }
     }
@@ -483,8 +495,9 @@ export class Monsoon implements RunningMod {
     if (pool) {
       this.splash(point.x, point.y, 16, 260);
       this.steam(point.x, point.y, 6);
-    } else if (!hit || hit instanceof FloatingPlatform) {
-      // A small crater. On a floating platform, that's the platform gone.
+    } else if (!(hit instanceof HedgehogActor)) {
+      // A small crater. On a floating platform, that's the platform gone (a
+      // page's ground and elements don't dig).
       this.ctx.level.carve(point, STRIKE_CRATER);
       FlameActor.fireBurst(this.game, point);
     }
@@ -578,9 +591,3 @@ export class Monsoon implements RunningMod {
     this.front.destroy();
   }
 }
-
-export const monsoon: Mod = {
-  id: "monsoon",
-  name: "monsoon",
-  start: (ctx) => new Monsoon(ctx),
-};

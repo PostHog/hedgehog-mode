@@ -110,7 +110,7 @@ export function Forecast({ monsoon }: { monsoon: Monsoon }) {
   }, [monsoon]);
 
   return (
-    <span className="ArenaHUD__mod">
+    <span className="ModHud">
       <ForecastIcon phase={forecast.phase} />
       {label(forecast.phase, forecast.secondsLeft)}
     </span>

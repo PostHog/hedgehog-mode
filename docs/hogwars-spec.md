@@ -203,25 +203,34 @@ It rains money. The hogs chase it with P2's path follower.
 A mod API, cut to what Monsoon needs, with Monsoon as the acceptance test: it runs with zero
 special cases in the engine. (Punch, #34, was closed; it's on the roadmap as a mod for later.)
 
-- [x] **Lifecycle:** `src/mods/` lists the mods. The arena starts the ones that are on with each
-      run (`Mod.start(context)`) and removes them when it ends. A running mod is a `GameElement`,
-      so pause and game speed apply.
-- [x] **The context** (`ModContext`): the game, the level (`groundY`, `carve`), two render
+- [x] **Lifecycle:** `src/mods/` lists the mods. A `ModRunner` starts the ones that are on with
+      each fight and removes them when it ends: the arena has one for its runs, and Hog Wars on a
+      page has one for the session. A running mod is a `GameElement`, so pause and game speed
+      apply. Only `mods/settings.ts` (the ids and the switches) is in the main bundle; the mods
+      load with the fight.
+- [x] **The context** (`ModContext`): the game, the level (`groundY`, `carve`; on a page, the
+      bottom of the window, which doesn't dig), two render
       layers (`back`, behind the world and in front of the sky; `front`, in front of the world;
       the stage sorts on zIndex), `tintWorld` (everything between them, leaving anything someone
-      else has tinted alone), `audio` (the arena's sound output, so mute and pause apply), and
+      else has tinted alone), `audio` (the arena's sound, or the page's if it's on: mute and
+      pause apply), and
       `find(Kind)` for typed world queries.
 - [x] **Status effects:** `HedgehogActor.speedModifier` and `extinguish()`; Hog Wars' `heal()`.
 - [x] **Events:** mods emit the game's own (Monsoon's rice is a `pickup` of pizza, so it
       sounds like one).
-- [x] **Cheats:** a running mod's `cheats` are typed during a run (`monsoon`, `sunny`). The
+- [x] **Cheats:** a running mod's `cheats` are typed during a fight (`monsoon`, `sunny`). The
       arena keeps the m in "monsoon" from muting you.
-- [x] **HUD:** a running mod's `hud()` gets a line in the arena's HUD (the forecast).
-- [x] **Settings:** on/off per mod on the title screen, saved under `mod:<id>` (`misc/storage`).
+- [x] **HUD:** a running mod's `hud()` gets a line in the HUD, the arena's or the page's (the
+      forecast).
+- [x] **Settings:** one on/off per mod, saved under `mod:<id>` (`misc/storage`), shared by the
+      arena's title screen, the page's Hog wars menu, and the page's HUD (which switches it
+      mid-fight).
 - [x] **Monsoon** itself: rain, puddles that slow you, rain and puddles that put fires out,
       lightning that hunts high ground (a crater, or a floating platform gone), rice that pays out
       pizza, a rainbow. Its sound is Web Audio noise now (no Tone.js). The e2e arena test calls a
-      monsoon in under the MV3 policy.
+      monsoon in under the MV3 policy. On a page: the page's elements are the platforms (rain
+      lands on them, lightning sets them alight), the storm darkens the page, and with flat
+      ground the rain runs off instead of pooling.
 - Clock timers weren't needed: removing an element mid-frame is safe, so the strike that takes
   a platform out does it there and then.
 

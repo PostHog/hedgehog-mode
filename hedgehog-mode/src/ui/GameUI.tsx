@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
+import { MOD_IDS, modOn, setModOn } from "../mods/settings";
 import {
   GameUI,
   GameUIFlashProps,
@@ -322,6 +330,7 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
                 <span>the whole game. hills, craters, nowhere to hide.</span>
               </button>
               <PageSoundToggle game={game} />
+              <ModToggles />
             </div>
           )}
 
@@ -332,6 +341,23 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
       </div>
     </div>
   );
+}
+
+/** Mods (see mods/), on or off from the next fight, here and in the arena. */
+function ModToggles() {
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  return MOD_IDS.map((id) => (
+    <button
+      key={id}
+      className="WarMenuSound"
+      onClick={() => {
+        setModOn(id, !modOn(id));
+        refresh();
+      }}
+    >
+      {id} mod: <strong>{modOn(id) ? "on" : "off"}</strong>
+    </button>
+  ));
 }
 
 /** Sound effects for Hog Wars on the page: off unless you ask. Remembered. */

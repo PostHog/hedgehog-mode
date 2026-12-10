@@ -1,6 +1,6 @@
 # 🌧️ Monsoon mod
 
-Weather for the Hog Wars arena. Clear skies build to a drizzle and then a downpour, and the rain changes how a round plays.
+Weather for Hog Wars, in the arena and on the page. Clear skies build to a drizzle and then a downpour, and the rain changes how a round plays.
 
 ## What it does
 
@@ -13,15 +13,16 @@ Weather for the Hog Wars arena. Clear skies build to a drizzle and then a downpo
 
 ## Turning it on and off
 
-- The mod is on by default. The arena's title screen has a **monsoon mod: on / off** button, and the choice is remembered (`localStorage` key `hedgehog-mode:mod:monsoon`).
-- During a run, type `monsoon` to call a storm in right now, or `sunny` to send it away.
+- The mod is on by default. One switch, remembered (`localStorage` key `hedgehog-mode:mod:monsoon`), shared by the arena's title screen (**monsoon mod: on / off**), the page's Hog wars menu, and the page's Hog Wars HUD (**monsoon on / off**, which applies mid-fight).
+- During a fight, type `monsoon` to call a storm in right now, or `sunny` to send it away.
+- On a page, the ground is the bottom of the window and the page's elements are the platforms: rain lands on them and lightning goes for them (they don't break, and nothing digs craters). The ground is flat, so the rain runs off rather than pooling; it still soaks the bottom edge, and rice comes up there. The storm darkens the page, and the rain's sound follows the page's sound switch.
 - With the mod off, nothing here runs and the base game plays as before.
 
 Lightning flashes the screen for a fraction of a second (at most 30% opacity). If flashing is a problem for you, switch the mod off.
 
 ## How it is built
 
-`Monsoon` is a mod (see `src/mods/`): the arena starts it with each run and removes it when the run ends. While it runs it's a normal `GameElement`, updated every tick like any other element, so pausing and game speed just work. The engine doesn't know it's there. Everything it needs comes from the `ModContext` the arena hands it: the level (`groundY`, and `carve` for strikes), layers to draw behind and in front of the world, a tint for the world, the arena's sound output, and `find` for flames and floating platforms.
+`Monsoon` is a mod (see `src/mods/`): a `ModRunner` starts it with each fight (an arena run, or Hog Wars on a page) and removes it when the fight ends. While it runs it's a normal `GameElement`, updated every tick like any other element, so pausing and game speed just work. The engine doesn't know it's there. Everything it needs comes from the `ModContext` the arena hands it: the level (`groundY`, and `carve` for strikes; on a page, the bottom of the window), layers to draw behind and in front of the world, a tint for the world, the game's sound output, and `find` for flames and platforms.
 
 | File           | Job                                                                        |
 | -------------- | -------------------------------------------------------------------------- |

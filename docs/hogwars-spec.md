@@ -200,30 +200,41 @@ It rains money. The hogs chase it with P2's path follower.
 
 ### P4: mods
 
-Extract a mod API from the seams above. Monsoon's needs are the spec:
+A mod API, cut to what Monsoon needs, with Monsoon as the acceptance test: it runs with zero
+special cases in the engine. (Punch, #34, was closed; it's on the roadmap as a mod for later.)
 
-- lifecycle
-- typed world queries
-- status effects
-- `level.carve`
-- clock timers
-- events
-- cheat registration
-- HUD slots
-- namespaced settings
-- render layers
-
-Port Monsoon as the acceptance test: it has to run with zero special cases in the engine.
-(Punch, #34, was closed; it's on the roadmap as a mod for later.)
+- [x] **Lifecycle:** `src/mods/` lists the mods. The arena starts the ones that are on with each
+      run (`Mod.start(context)`) and removes them when it ends. A running mod is a `GameElement`,
+      so pause and game speed apply.
+- [x] **The context** (`ModContext`): the game, the level (`groundY`, `carve`), two render
+      layers (`back`, behind the world and in front of the sky; `front`, in front of the world;
+      the stage sorts on zIndex), `tintWorld` (everything between them, leaving anything someone
+      else has tinted alone), `audio` (the arena's sound output, so mute and pause apply), and
+      `find(Kind)` for typed world queries.
+- [x] **Status effects:** `HedgehogActor.speedModifier` and `extinguish()`; Hog Wars' `heal()`.
+- [x] **Events:** mods emit the game's own (Monsoon's rice is a `pickup` of pizza, so it
+      sounds like one).
+- [x] **Cheats:** a running mod's `cheats` are typed during a run (`monsoon`, `sunny`). The
+      arena keeps the m in "monsoon" from muting you.
+- [x] **HUD:** a running mod's `hud()` gets a line in the arena's HUD (the forecast).
+- [x] **Settings:** on/off per mod on the title screen, saved under `mod:<id>` (`misc/storage`).
+- [x] **Monsoon** itself: rain, puddles that slow you, rain and puddles that put fires out,
+      lightning that hunts high ground (a crater, or a floating platform gone), rice that pays out
+      pizza, a rainbow. Its sound is Web Audio noise now (no Tone.js). The e2e arena test calls a
+      monsoon in under the MV3 policy.
+- Clock timers weren't needed: removing an element mid-frame is safe, so the strike that takes
+  a platform out does it there and then.
 
 **Monsoon comes from its contributor's PR, not a rewrite.** #69 (`monsoon-mod`, from
 tanmaysahare's fork, opened against `the-game`) is the source. Don't merge it, and don't port it
 from scratch:
 
-1. Branch a copy of their branch.
-2. Rework that copy to run on our system (the mod API, on top of the P3 branch).
-3. Open a PR from the rework into their branch, so the changes land in their PR first.
-4. Their PR then retargets our P3 branch instead of `the-game`.
+1. [x] Branch a copy of their branch: `benjackwhite/monsoon-mod`. It merges their head into P3
+       with `-s ours` (their commits become ancestors, none of `the-game` comes along), then
+       brings their files over as they were, then reworks them, so that commit is the diff.
+2. [x] Rework that copy to run on our system (the mod API above, on top of the P3 branch).
+3. [ ] Open a PR from the rework into their branch, so the changes land in their PR first.
+4. [ ] Their PR then retargets our P3 branch instead of `the-game`.
 
 That keeps their PR, and their name on it, as where Monsoon arrives.
 
@@ -233,8 +244,10 @@ P2, P3 and P4 are what ships. Each is a branch on the one before:
 
 1. `benjackwhite/hogwars-v2` (P0 to P2, and the side quests) into `main`.
 2. `benjackwhite/hogwars-arena` (P3) into `main` after it.
-3. The rework of #69 (P4) into their branch; their PR then targets the P3 branch (or `main`, once
-   P3 is in), with the conflicts already sorted.
+3. The rework of #69 (P4, `benjackwhite/monsoon-mod`) into their branch; their PR then targets
+   the P3 branch (or `main`, once P3 is in), with the conflicts already sorted. Merge it with a
+   merge commit or a squash: a squash keeps `the-game`'s commits (ancestors of their branch) out
+   of `main`'s history.
 
 Then release. Everything below is follow-up.
 

@@ -56,7 +56,7 @@ export class Rain {
     wind: number,
     groundY: (x: number) => number,
     blockers: RainBlocker[],
-    onLand: (x: number, y: number) => void,
+    onLand: (x: number, y: number) => void
   ): void {
     const width = window.innerWidth;
     const height = window.innerHeight;
@@ -127,7 +127,7 @@ export class Rain {
     intensity: number,
     vx: number,
     width: number,
-    y: number,
+    y: number
   ): void {
     drop.active = true;
     drop.speed = (650 + 550 * intensity) * (0.85 + Math.random() * 0.3);

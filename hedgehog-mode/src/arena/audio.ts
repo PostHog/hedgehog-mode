@@ -51,6 +51,11 @@ export class ArenaAudio {
     );
   };
 
+  /** Where a mod's sounds go (see mods/), once there's sound. */
+  get output(): AudioNode | undefined {
+    return this.effects.output;
+  }
+
   play(sound: Sound): void {
     this.effects.play(sound);
   }

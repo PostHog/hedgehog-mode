@@ -44,7 +44,7 @@ export class Lightning {
   start(
     x: number,
     resolve: Strike["resolve"],
-    onStrike: Strike["onStrike"],
+    onStrike: Strike["onStrike"]
   ): void {
     const target = resolve(x);
     this.strike = {
@@ -111,7 +111,7 @@ export class Lightning {
   /** A jagged, stepped path from above the screen down to the target */
   private buildPath(
     target: { x: number; y: number },
-    width: number,
+    width: number
   ): Segment[] {
     const segments: Segment[] = [];
     const steps = Math.max(1, Math.ceil((target.y + 20) / STEP));
@@ -176,7 +176,7 @@ export class Lightning {
         segment.x - 4,
         segment.y - 2,
         segment.width + 8,
-        segment.height + 4,
+        segment.height + 4
       );
     }
     this.bolt.fill({ color: LIGHTNING_GLOW, alpha: 0.3 });

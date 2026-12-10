@@ -1,5 +1,5 @@
 import { Container, Sprite, Texture } from "pixi.js";
-import { Terrain } from "../../items/Terrain";
+import type { Ground } from "./Monsoon";
 import { WATER_COLOR, WATER_HIGHLIGHT } from "./palette";
 
 const RAIN_FILL = 1.1; // px of water per second, per column, in a full downpour
@@ -32,7 +32,7 @@ export class Puddles {
   private ripples: Ripple[] = [];
   private time = 0;
 
-  constructor(private terrain: Terrain) {
+  constructor(private terrain: Ground) {
     this.container.addChild(this.bodyLayer, this.glintLayer);
     this.resize();
   }
@@ -228,7 +228,7 @@ export class Puddles {
     pool: Sprite[],
     index: number,
     color: number,
-    alpha: number,
+    alpha: number
   ): Sprite {
     let sprite = pool[index];
     if (!sprite) {
@@ -237,7 +237,7 @@ export class Puddles {
       sprite.alpha = alpha;
       pool.push(sprite);
       (pool === this.bodies ? this.bodyLayer : this.glintLayer).addChild(
-        sprite,
+        sprite
       );
     }
     sprite.visible = true;

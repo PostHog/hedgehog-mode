@@ -1,4 +1,4 @@
-import { GRASS_COLORS } from "../../constants/colors";
+import { GRASS_COLOURS } from "../../arena/terrain";
 
 export const RAIN_COLOR = 0xd4e8f5;
 export const WATER_COLOR = 0x3f7fae;
@@ -17,7 +17,7 @@ export const RAINBOW_COLORS = [
 ];
 
 export const SPROUT_COLOR = 0x9ccf5a;
-export const LEAF_COLORS = GRASS_COLORS;
+export const LEAF_COLORS = GRASS_COLOURS;
 export const GRAIN_COLORS = [0xf2d15c, 0xd9a520];
 
 /** Linear blend between two 0xRRGGBB colours */

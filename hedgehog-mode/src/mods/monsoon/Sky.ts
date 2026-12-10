@@ -82,7 +82,7 @@ export class Sky {
           this.height * 0.92,
           radius - i * band,
           Math.PI,
-          Math.PI * 2,
+          Math.PI * 2
         )
         .stroke({ width: band, color });
     });

@@ -70,6 +70,8 @@ export interface HeldItem {
 export class HedgehogActor extends Actor {
   jumps = 0;
   walkSpeed = 0;
+  /** Multiplies walking speed: wading through water, say (see mods/). */
+  speedModifier = 1;
   // The web currently attached to (and pulling) this hog, if any. Only one at a
   // time — released webs detach and drift off on their own.
   private attachedWeb?: SpiderWebActor;
@@ -391,6 +393,15 @@ export class HedgehogActor extends Actor {
       this.sprite!.removeChild(this.overlayAnimation!);
     }
     this.overlayAnimation = undefined;
+  }
+
+  /** Put the fire out, if there is one. */
+  extinguish(): void {
+    if (this.isOnFire) {
+      this.cancelFire?.();
+      this.cancelFire = undefined;
+      this.clearOverlayAnimation();
+    }
   }
 
   setOnFire(times: number = 3): void {
@@ -721,7 +732,7 @@ export class HedgehogActor extends Actor {
       this.ai.update();
     }
 
-    const xForce = this.walkSpeed;
+    const xForce = this.walkSpeed * this.speedModifier;
 
     if (
       !this.isWebSlinging &&

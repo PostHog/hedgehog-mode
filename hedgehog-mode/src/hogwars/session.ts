@@ -307,6 +307,12 @@ export class HogWars implements GameElement {
     return hog.isGiant ? GIANT.health : HEDGEHOG_MAX_HEALTH;
   }
 
+  /** Up to full health, and no further. */
+  heal(hog: HedgehogActor, amount: number): void {
+    hog.health = Math.min(this.maxHealthOf(hog), hog.health + amount);
+    this.changed();
+  }
+
   /** What a hog holds when it has nothing better: what it spawns with. */
   defaultWeaponOf(hog: HedgehogActor): WeaponKind {
     return hog.isGiant ? GIANT.weapon : "gun";
@@ -444,7 +450,7 @@ export class HogWars implements GameElement {
       if (hog.health >= this.maxHealthOf(hog)) {
         return false;
       }
-      hog.health = Math.min(this.maxHealthOf(hog), hog.health + PIZZA_HEALS);
+      this.heal(hog, PIZZA_HEALS);
       popText(this.game, at, "+pizza", 0x7ed957);
     } else {
       this.equip(hog, pickup.kind);

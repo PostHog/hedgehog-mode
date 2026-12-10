@@ -1,5 +1,8 @@
+import { Container } from "pixi.js";
 import type { HedgehogActor } from "../actors/Hedgehog";
 import type { HedgeHogMode } from "../hedgehog-mode";
+import { readStorage, writeStorage } from "../misc/storage";
+import { MODS, ModContext, RunningMod } from "../mods";
 import { savedPlayer } from "../state";
 import { ArenaAudio } from "./audio";
 import { FADE_MS, GameOverSequence } from "./gameover";
@@ -19,6 +22,8 @@ export type ArenaSnapshot = WaveStatus & {
   /** The map: same number, same hills. */
   seed: number;
   muted: boolean;
+  /** Which mods are on (see mods/), by id. */
+  mods: Record<string, boolean>;
 };
 
 const newSeed = () => Math.floor(Math.random() * 100000);
@@ -29,6 +34,9 @@ const PLATFORMS = 6;
 const GAME_OVER_SCREEN_MS = FADE_MS + 2500;
 // A window being dragged bigger fires resize all the way: rebuild once it stops.
 const RESIZE_SETTLE_MS = 150;
+// The longest cheat anyone's going to type.
+const TYPED_KEEP = 20;
+const modSetting = (id: string) => `mod:${id}`;
 
 export class Arena {
   private terrain: Terrain;
@@ -40,8 +48,16 @@ export class Arena {
   private resizing?: ReturnType<typeof setTimeout>;
   private gameOver?: GameOverSequence;
   private gameOverAt?: ReturnType<typeof setTimeout>;
+  private running: RunningMod[] = [];
+  // Mods draw behind the world and in front of it (the game over in front of
+  // them).
+  private back = new Container({ zIndex: -1 });
+  private front = new Container({ zIndex: 1 });
+  private typed = "";
 
   constructor(private game: HedgeHogMode) {
+    game.app.stage.sortableChildren = true;
+    game.app.stage.addChild(this.back, this.front);
     this.audio = new ArenaAudio(game, game.options.assetsUrl);
     this.terrain = this.buildTerrain(newSeed());
     this.player = game.spawnHedgehog({
@@ -59,6 +75,9 @@ export class Arena {
       phase: "title",
       seed: this.terrain.seed,
       muted: false,
+      mods: Object.fromEntries(
+        MODS.map(({ id }) => [id, readStorage(modSetting(id)) !== "off"])
+      ),
       wave: 1,
       knockouts: 0,
       between: false,
@@ -92,8 +111,52 @@ export class Arena {
       () => this.playerDown()
     );
     this.waves = waves;
+    this.running = MODS.filter(({ id }) => this.snapshot.mods[id]).map((mod) =>
+      mod.start(this.modContext())
+    );
+    this.game.elements.push(...this.running);
     this.set({ phase: "playing", ...waves.status });
     void this.game.startHogWars(waves.rules);
+  }
+
+  /** The mods running this run, for the HUD. */
+  get mods(): readonly RunningMod[] {
+    return this.running;
+  }
+
+  /** On the title screen: a mod on or off, from the next run (and saved). */
+  toggleMod(id: string): void {
+    const on = !this.snapshot.mods[id];
+    writeStorage(modSetting(id), on ? "on" : "off");
+    this.set({ mods: { ...this.snapshot.mods, [id]: on } });
+  }
+
+  /** A key: esc pauses, m mutes, and the running mods' cheats get typed. */
+  key(key: string): void {
+    if (key === "Escape") {
+      this.togglePause();
+      return;
+    }
+    const letter = key.toLowerCase();
+    if (letter === "m") {
+      this.toggleMute();
+    }
+    if (letter.length !== 1) {
+      return;
+    }
+    this.typed = (this.typed + letter).slice(-TYPED_KEEP);
+    for (const mod of this.running) {
+      for (const [word, cheat] of Object.entries(mod.cheats ?? {})) {
+        if (this.typed.endsWith(word)) {
+          this.typed = "";
+          cheat();
+          // Typing it pressed m along the way: put the sound back how it was.
+          if ([...word].filter((c) => c === "m").length % 2) {
+            this.toggleMute();
+          }
+        }
+      }
+    }
   }
 
   togglePause(): void {
@@ -128,6 +191,8 @@ export class Arena {
     }
     this.game.resume();
     this.audio.hold(false);
+    this.running.forEach((mod) => this.game.removeElement(mod));
+    this.running = [];
     this.waves?.stop();
     this.waves = undefined;
     this.game.stopHogWars({ words: [] });
@@ -177,6 +242,34 @@ export class Arena {
     this.waves?.stop();
     this.audio.destroy();
     this.listeners.clear();
+  }
+
+  private modContext(): ModContext {
+    const { game, back, front } = this;
+    const { stage } = game.app;
+    let tint = 0xffffff;
+    return {
+      game,
+      level: this.terrain,
+      back,
+      front,
+      tintWorld: (color) => {
+        for (const child of stage.children) {
+          // Not anything tinted by someone else (a hog flashing red, say).
+          if (
+            child !== back &&
+            child !== front &&
+            (child.tint === 0xffffff || child.tint === tint)
+          ) {
+            child.tint = color;
+          }
+        }
+        tint = color;
+      },
+      audio: () => this.audio.output,
+      find: <E>(kind: abstract new (...args: never[]) => E) =>
+        game.elements.filter((el): el is E & typeof el => el instanceof kind),
+    };
   }
 
   private buildTerrain(seed: number): Terrain {

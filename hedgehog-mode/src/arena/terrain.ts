@@ -31,7 +31,7 @@ const PLATFORM_GAP = 40;
 const PLATFORM_HEADROOM = 70;
 
 // From the-game's palette.
-const GRASS_COLOURS = [0x6f8d4f, 0x4e7227, 0x326a1f];
+export const GRASS_COLOURS = [0x6f8d4f, 0x4e7227, 0x326a1f];
 const SOIL_COLOURS = [0x6e563e, 0x4f3a28, 0x3b2b1b];
 
 /** Deterministic randomness: same seed, same hills. */

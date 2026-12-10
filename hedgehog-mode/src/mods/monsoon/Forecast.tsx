@@ -1,5 +1,5 @@
-import { HedgeHogMode } from "../../hedgehog-mode";
-import { MonsoonPhase } from "../../mods/monsoon/Monsoon";
+import { useEffect, useState } from "react";
+import type { Monsoon, MonsoonPhase } from "./Monsoon";
 
 const ICON_COLORS: Record<string, string> = {
   y: "#f2d15c",
@@ -61,13 +61,13 @@ const ICONS: Record<MonsoonPhase, string[]> = {
 const label = (phase: MonsoonPhase, secondsLeft: number): string => {
   switch (phase) {
     case "clear":
-      return `Monsoon in ${secondsLeft}s`;
+      return `monsoon in ${secondsLeft}s`;
     case "drizzle":
-      return "Drizzle";
+      return "drizzle";
     case "downpour":
-      return "Downpour";
+      return "downpour";
     case "clearing":
-      return "Clearing up";
+      return "clearing up";
   }
 };
 
@@ -94,24 +94,25 @@ function ForecastIcon({ phase }: { phase: MonsoonPhase }) {
                 height={1}
                 fill={ICON_COLORS[cell]}
               />
-            ),
-          ),
+            )
+          )
       )}
     </svg>
   );
 }
 
-/** Weather forecast chip for the Monsoon mod. Renders nothing when the mod is off. */
-export function MonsoonForecast({ game }: { game: HedgeHogMode }) {
-  const forecast = game.world.monsoon?.forecast;
-  if (!forecast) {
-    return null;
-  }
+/** The weather forecast, in the arena's HUD. */
+export function Forecast({ monsoon }: { monsoon: Monsoon }) {
+  const [forecast, setForecast] = useState(monsoon.forecast);
+  useEffect(() => {
+    const tick = setInterval(() => setForecast(monsoon.forecast), 250);
+    return () => clearInterval(tick);
+  }, [monsoon]);
 
   return (
-    <div className="Forecast text-beige flex flex-row gap-2 items-center">
+    <span className="ArenaHUD__mod">
       <ForecastIcon phase={forecast.phase} />
-      <span>{label(forecast.phase, forecast.secondsLeft)}</span>
-    </div>
+      {label(forecast.phase, forecast.secondsLeft)}
+    </span>
   );
 }

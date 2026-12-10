@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import { Terrain } from "../../items/Terrain";
+import type { Ground } from "./Monsoon";
 import { Particles } from "./Particles";
 import { Puddles } from "./Puddles";
 import { GRAIN_COLORS, LEAF_COLORS, SPROUT_COLOR } from "./palette";
@@ -36,9 +36,9 @@ export class Crops {
   private time = 0;
 
   constructor(
-    private terrain: Terrain,
+    private terrain: Ground,
     private puddles: Puddles,
-    private particles: Particles,
+    private particles: Particles
   ) {
     // Remember the untouched ground so we can tell where craters are later
     const columns = Math.ceil((window.innerWidth * 3) / terrain.segmentWidth);
@@ -54,7 +54,7 @@ export class Crops {
   update(
     dt: number,
     wind: number,
-    harvester?: { x: number; y: number },
+    harvester?: { x: number; y: number }
   ): number {
     this.time += dt;
     this.sproutTimer += dt;
@@ -83,7 +83,7 @@ export class Crops {
         const bonus = this.isPloughed(crop.column) ? 1.5 : 1;
         crop.growth = Math.min(
           RIPE,
-          crop.growth + GROWTH_RATE * moisture * bonus * dt,
+          crop.growth + GROWTH_RATE * moisture * bonus * dt
         );
         const stage = Math.floor(crop.growth);
         if (stage !== crop.stage) {
@@ -131,7 +131,7 @@ export class Crops {
       const column = slot * step;
       const x = column * segment;
       const slope = Math.abs(
-        this.terrain.heightAt(column + 1) - this.terrain.heightAt(column - 1),
+        this.terrain.heightAt(column + 1) - this.terrain.heightAt(column - 1)
       );
       if (slope > MAX_SLOPE || this.puddles.moistureAt(x) < 0.6) {
         continue;

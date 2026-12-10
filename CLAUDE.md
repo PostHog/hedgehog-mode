@@ -137,6 +137,9 @@ Everything on screen is a `GameElement` (see `src/types.ts`) held in
   follow the `FlameActor` pattern: own your Matter bodies + Pixi objects, fade
   with `gsap`, and clean up in `beforeUnload()` (the engine only auto-removes a
   single `rigidBody`/`sprite`).
+- `src/mods/` — arena mods (Monsoon so far). A mod gets a `ModContext` and
+  runs as a `GameElement` for one run; give it what it needs through the
+  context, never an `if (mod === ...)` in the engine.
 - `src/sprites/sprites.ts` — loads the packed spritesheet; animations are keyed
   like `skins/<skin>/<action>/tile`.
 - `src/actors/hedgehog/flags.ts` — the `HedgehogActorFlags` registry (name, ISO

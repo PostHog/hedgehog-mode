@@ -263,6 +263,12 @@ export const arenaStyles = `
     gap: 12px;
   }
 
+  .ArenaHUD__mod {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
   .ArenaHUD__health {
     flex: 1;
     height: 10px;

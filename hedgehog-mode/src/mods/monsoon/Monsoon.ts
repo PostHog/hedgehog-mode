@@ -1,12 +1,13 @@
-import Matter from "matter-js";
 import { Container, Sprite } from "pixi.js";
-import * as Tone from "tone";
-import { HedgehogActor, PLAYER_HEALTH } from "../../actors/Hedgehog";
+import { createElement } from "react";
+import type { HedgehogActor } from "../../actors/Hedgehog";
+import { FloatingPlatform } from "../../arena/platforms";
+import { COLUMN } from "../../arena/terrain";
 import { FlameActor } from "../../items/Flame";
-import { FloatingPlatform } from "../../items/FloatingPlatform";
-import { Terrain } from "../../items/Terrain";
-import { Game, GameElement, UpdateTicker } from "../../types";
+import type { HedgehogModeInterface, UpdateTicker } from "../../types";
+import type { Mod, ModContext, RunningMod } from "..";
 import { Crops } from "./Crops";
+import { Forecast } from "./Forecast";
 import { Lightning } from "./Lightning";
 import { Particles } from "./Particles";
 import { Puddles } from "./Puddles";
@@ -20,6 +21,15 @@ export type MonsoonPhase = "clear" | "drizzle" | "downpour" | "clearing";
 export type MonsoonForecast = {
   phase: MonsoonPhase;
   secondsLeft: number;
+};
+
+/**
+ * The ground, as Puddles and Crops read it: columns, and how high each one
+ * stands off the bottom of the screen.
+ */
+export type Ground = {
+  segmentWidth: number;
+  heightAt: (column: number) => number;
 };
 
 const PHASES: Record<
@@ -49,6 +59,8 @@ const STRIKE_DAMAGE_PLAYER = 30;
 const STRIKE_DAMAGE_ENEMY = 50;
 
 const HARVEST_HEALTH = 10; // one slice of pizza
+const SHOCK_KNOCKBACK = { x: 6, y: -4 };
+const SHOCK_STAGGER_MS = 300;
 
 const between = ([min, max]: [number, number]) =>
   min + Math.random() * (max - min);
@@ -65,8 +77,14 @@ const approach = (value: number, target: number, dt: number, seconds: number) =>
  * rice sprouts (fastest in craters). Lightning hunts for high ground.
  * Walking through ripe rice wins back a slice of pizza.
  */
-export class Monsoon implements GameElement {
+export class Monsoon implements RunningMod {
   isInteractive = false;
+
+  cheats = {
+    monsoon: () => this.summon(),
+    sunny: () => this.clearSkies(),
+  };
+  hud = () => createElement(Forecast, { monsoon: this });
 
   phase: MonsoonPhase = "clear";
   /** 0 (dry) to 1 (downpour) */
@@ -88,7 +106,7 @@ export class Monsoon implements GameElement {
   private particles = new Particles();
   private rain = new Rain(this.particles);
   private lightning = new Lightning();
-  private sound = new MonsoonSound();
+  private sound: MonsoonSound;
   private puddles: Puddles;
   private crops: Crops;
 
@@ -99,31 +117,30 @@ export class Monsoon implements GameElement {
   private wading = new WeakSet<HedgehogActor>();
   private floaters: { sprite: Sprite; age: number }[] = [];
 
-  constructor(
-    private game: Game,
-    private terrain: Terrain,
-  ) {
-    this.puddles = new Puddles(terrain);
-    this.crops = new Crops(terrain, this.puddles, this.particles);
+  private game: HedgehogModeInterface;
 
-    const stage = this.game.app.stage;
-    const world = this.game.world.container;
+  constructor(private ctx: ModContext) {
+    this.game = ctx.game;
+    this.sound = new MonsoonSound(ctx.audio);
+    const ground: Ground = {
+      segmentWidth: COLUMN,
+      heightAt: (column) =>
+        window.innerHeight - ctx.level.groundY(column * COLUMN),
+    };
+    this.puddles = new Puddles(ground);
+    this.crops = new Crops(ground, this.puddles, this.particles);
 
-    // Sky goes behind the world, weather in front of it, crops just above the soil
-    this.back.zIndex = world.zIndex - 50;
-    this.back.addChild(this.sky.container);
-    this.front.zIndex = world.zIndex + 0.5;
+    // Sky and crops behind the world (the grass hides the crops' roots),
+    // weather in front of it.
+    this.back.addChild(this.sky.container, this.crops.container);
     this.front.addChild(
       this.puddles.container,
       this.particles.container,
       this.rain.container,
-      this.lightning.container,
+      this.lightning.container
     );
-    stage.addChild(this.back, this.front);
-    world.addChildAt(
-      this.crops.container,
-      world.getChildIndex(terrain.graphics) + 1,
-    );
+    ctx.back.addChild(this.back);
+    ctx.front.addChild(this.front);
   }
 
   get forecast(): MonsoonForecast {
@@ -163,7 +180,7 @@ export class Monsoon implements GameElement {
     this.sky.update(dt, this.storm, this.wind, this.rainbow);
     this.puddles.update(dt, raining, sheltered);
     this.rain.update(dt, raining, this.wind, groundY, this.blockers(), (x) =>
-      this.puddles.ripple(x),
+      this.puddles.ripple(x)
     );
     this.updateHedgehogs(dt);
     this.updateFlames(dt);
@@ -205,7 +222,7 @@ export class Monsoon implements GameElement {
       this.intensity,
       phase.rain,
       dt,
-      phase.rain > this.intensity ? 3.5 : 2.5,
+      phase.rain > this.intensity ? 3.5 : 2.5
     );
     this.storm = approach(this.storm, gathering ? 0.3 : phase.sky, dt, 3);
 
@@ -219,29 +236,22 @@ export class Monsoon implements GameElement {
         (this.phase === "clear" && !gathering && this.intensity < 0.05));
     this.rainbow = approach(this.rainbow, afterStorm ? 1 : 0, dt, 2.5);
 
-    this.game.world.container.tint = mixColor(
-      0xffffff,
-      STORM_WORLD_TINT,
-      this.storm,
-    );
+    const tint = mixColor(0xffffff, STORM_WORLD_TINT, this.storm);
+    this.ctx.tintWorld(tint);
+    this.crops.container.tint = tint;
   }
 
   private findActors(): void {
-    this.platforms = [];
-    this.hedgehogs = [];
-    for (const element of this.game.world.elements) {
-      if (element instanceof FloatingPlatform) {
-        this.platforms.push(element);
-      } else if (element instanceof HedgehogActor && element.rigidBody) {
-        this.hedgehogs.push(element);
-      }
-    }
+    this.platforms = this.ctx.find(FloatingPlatform);
+    this.hedgehogs = this.game
+      .getAllHedgehogs()
+      .filter((hedgehog) => hedgehog.rigidBody);
   }
 
   private isSheltered(x: number): boolean {
     return this.platforms.some(
       ({ rigidBody }) =>
-        x >= rigidBody.bounds.min.x && x <= rigidBody.bounds.max.x,
+        x >= rigidBody.bounds.min.x && x <= rigidBody.bounds.max.x
     );
   }
 
@@ -332,11 +342,11 @@ export class Monsoon implements GameElement {
   }
 
   private updateFlames(dt: number): void {
-    for (const element of this.game.world.elements) {
-      if (!(element instanceof FlameActor) || !element.rigidBody) {
+    for (const flame of this.ctx.find(FlameActor)) {
+      if (!flame.rigidBody) {
         continue;
       }
-      const { x, y } = element.rigidBody.position;
+      const { x, y } = flame.rigidBody.position;
       const underwater =
         this.puddles.depthAt(x) > 2 && y > this.puddles.surfaceY(x) - 6;
       const rainedOn =
@@ -346,7 +356,7 @@ export class Monsoon implements GameElement {
 
       if (underwater || rainedOn) {
         this.steam(x, y, 2);
-        element.extinguish();
+        this.game.removeElement(flame);
       }
     }
   }
@@ -355,30 +365,24 @@ export class Monsoon implements GameElement {
   /*  Crops: harvest ripe rice for pizza                                 */
 
   private updateCrops(dt: number): void {
-    const player = this.game.getPlayer();
+    const player = this.game.getPlayableHedgehog();
     const body = player?.rigidBody;
     const harvested = this.crops.update(
       dt,
       this.wind,
-      body ? { x: body.position.x, y: body.bounds.max.y } : undefined,
+      body ? { x: body.position.x, y: body.bounds.max.y } : undefined
     );
 
     if (!harvested || !player || !body) {
       return;
     }
-    player.health = Math.min(
-      PLAYER_HEALTH,
-      player.health + HARVEST_HEALTH * harvested,
-    );
-    this.game.audioContext?.triggerAttackRelease(
-      ["E5", "A5"],
-      "16n",
-      Tone.now(),
-    );
+    this.game.hogwars?.heal(player, HARVEST_HEALTH * harvested);
+    // A slice of pizza, as far as anyone's concerned (it makes the noise).
+    this.game.events.emit("pickup", { hog: player, kind: "pizza" });
 
     // A pizza floats up, so it is clear what the rice was worth
     const sprite = new Sprite(
-      this.game.spritesManager.getSpriteFrames("ui/pizza/pizza-0.png"),
+      this.game.spritesManager.getSpriteFrames("pizza/tile000.png")
     );
     sprite.anchor.set(0.5);
     sprite.scale.set(0.35);
@@ -431,7 +435,7 @@ export class Monsoon implements GameElement {
     this.lightning.start(
       x,
       (at) => this.strikeTarget(at),
-      (point) => this.onStrike(point),
+      (point) => this.onStrike(point)
     );
   }
 
@@ -476,20 +480,12 @@ export class Monsoon implements GameElement {
     this.sound.thunder();
     this.shake = 1;
 
-    if (hit instanceof FloatingPlatform) {
-      // We are inside the world's update loop, and the platform may still be
-      // due its own update this frame. Take it out once the loop is done.
-      this.game.world.setTimeout(() => {
-        if (this.game.world.elements.includes(hit)) {
-          this.game.world.removeElement(hit);
-        }
-      }, 0);
-      FlameActor.fireBurst(this.game, point);
-    } else if (pool) {
+    if (pool) {
       this.splash(point.x, point.y, 16, 260);
       this.steam(point.x, point.y, 6);
-    } else if (!hit) {
-      this.terrain.carveCircle(point.x, point.y, STRIKE_CRATER);
+    } else if (!hit || hit instanceof FloatingPlatform) {
+      // A small crater. On a floating platform, that's the platform gone.
+      this.ctx.level.carve(point, STRIKE_CRATER);
       FlameActor.fireBurst(this.game, point);
     }
 
@@ -500,11 +496,17 @@ export class Monsoon implements GameElement {
         pool && this.wading.has(hedgehog) && x >= pool.minX && x <= pool.maxX;
 
       if (hedgehog.health > 0 && (hedgehog === hit || near || inPool)) {
+        // Nobody to blame: it's the weather.
         hedgehog.receiveDamage(
-          hedgehog.options.player ? STRIKE_DAMAGE_PLAYER : STRIKE_DAMAGE_ENEMY,
-          { rigidBody: { position: point } as Matter.Body },
+          hedgehog.options.player ? STRIKE_DAMAGE_PLAYER : STRIKE_DAMAGE_ENEMY
         );
         if (hedgehog.health > 0) {
+          const away = x < point.x ? -1 : 1;
+          hedgehog.setVelocity({
+            x: away * SHOCK_KNOCKBACK.x,
+            y: SHOCK_KNOCKBACK.y,
+          });
+          hedgehog.stagger(SHOCK_STAGGER_MS);
           hedgehog.setOnFire(2);
         }
       }
@@ -519,8 +521,9 @@ export class Monsoon implements GameElement {
     this.shake = Math.max(0, this.shake - dt * 3);
     const offset =
       this.shake > 0 ? Math.round(Math.random() * 4 * this.shake) : 0;
-    this.game.world.container.y = offset;
-    this.front.y = offset;
+    this.game.app.stage.y = offset;
+    // The sky stays put.
+    this.back.y = -offset;
   }
 
   private splash(x: number, y: number, count: number, power: number): void {
@@ -555,14 +558,11 @@ export class Monsoon implements GameElement {
   }
 
   beforeUnload(): void {
-    const world = this.game.world.container;
-    world.tint = 0xffffff;
-    world.y = 0;
+    this.ctx.tintWorld(0xffffff);
+    this.game.app.stage.y = 0;
 
-    for (const element of this.game.world.elements) {
-      if (element instanceof HedgehogActor) {
-        element.speedModifier = 1;
-      }
+    for (const hedgehog of this.game.getAllHedgehogs()) {
+      hedgehog.speedModifier = 1;
     }
 
     this.floaters.forEach(({ sprite }) => sprite.destroy());
@@ -578,3 +578,9 @@ export class Monsoon implements GameElement {
     this.front.destroy();
   }
 }
+
+export const monsoon: Mod = {
+  id: "monsoon",
+  name: "monsoon",
+  start: (ctx) => new Monsoon(ctx),
+};

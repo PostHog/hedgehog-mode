@@ -47,7 +47,8 @@ const QUIP_GAP_MS = 8000;
 export class SoundEffects {
   muted = false;
   private context?: AudioContext;
-  private output?: GainNode;
+  /** Where it all plays. Other sounds can join in: mute and hold apply. */
+  output?: GainNode;
   private buffers = new Map<Sound, AudioBuffer>();
   private lastPlayed = new Map<Sound, number>();
   private lastQuip = -Infinity;

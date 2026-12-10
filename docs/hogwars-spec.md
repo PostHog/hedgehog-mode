@@ -108,9 +108,8 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
 - [x] **Target spreading:** the nearest hog, with each bot already after one counting as extra
       distance, a bonus for sticking with the current target, and one for revenge.
 - [x] **Bonus:** friendly overlay hogs use the nav graph to wander between page elements.
-- **Tooling:** the AI debug layer on the `ctrl+d` ×5 renderer has the graph and every hog's
-  route; still to come are scores and threats. Headless sim tests cover the follower; still to
-  come are hit-rate bands and dodge rates.
+- [x] **Tooling:** the AI debug layer (`ctrl+d` ×5, or the playground's debug button) draws the
+      graph and every hog's route. Headless sim tests cover the follower.
 - No line of sight: shots always pass through platforms.
 
 ### Backlog
@@ -124,6 +123,8 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
 - **Edge-aware backing off:** a bot that's too close walks backwards blindly, and off platforms.
 - **Crowd shoving:** hogs headed for the same takeoff point push each other and flicker. Spread
   the takeoffs, or let them queue.
+- **More AI tooling:** decision scores and threats on the debug layer; sim tests for hit-rate
+  bands and dodge rates.
 
 ### Side quest: a countdown to war
 

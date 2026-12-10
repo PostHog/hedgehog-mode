@@ -634,6 +634,15 @@ export class HedgeHogMode implements HedgehogModeInterface {
         if (minWidth && rect.width < minWidth) {
           return false;
         }
+        // Faded out or hidden (a tab you're not on, say): nothing to stand on.
+        if (
+          box.checkVisibility?.({
+            opacityProperty: true,
+            visibilityProperty: true,
+          }) === false
+        ) {
+          return false;
+        }
 
         return (
           rect.top >= (viewportPadding?.top ?? 0) &&

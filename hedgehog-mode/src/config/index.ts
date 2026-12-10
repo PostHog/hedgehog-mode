@@ -1,5 +1,17 @@
-import { sample } from "../../misc/utils";
+/**
+ * `@posthog/hedgehog-mode/config`: the hedgehog's options as plain data.
+ *
+ * Hosts import this without the engine: the customisation UI and stories read
+ * the option lists, and PostHog generates its JSON schema from
+ * `HedgehogActorOptions`. So nothing in src/config/ may import from outside
+ * src/config/ (not even a type), or pixi comes along for the ride and breaks
+ * every one of them. test/config-boundary.test.ts holds the line.
+ */
 import type { HedgehogActorFlagOption } from "./flags";
+
+// ponytail: misc/utils has `sample`, but this folder imports nothing outside itself.
+const sample = <T>(values: readonly T[]): T =>
+  values[Math.floor(Math.random() * values.length)];
 
 export const HedgehogActorSkinOptions = [
   "default",

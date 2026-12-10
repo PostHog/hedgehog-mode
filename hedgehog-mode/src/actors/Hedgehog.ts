@@ -20,7 +20,7 @@ import {
   HedgehogActorFlags,
   HedgehogActorOptions,
   wornAccessories,
-} from "./hedgehog/config";
+} from "../config";
 import { HedgehogActorInterface } from "./hedgehog/interface";
 import { applyAccessoryColor, applyStaticColor } from "./hedgehog/colors";
 import type { HedgehogAbility } from "./hedgehog/abilities";

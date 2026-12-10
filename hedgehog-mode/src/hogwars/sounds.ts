@@ -1,4 +1,5 @@
 import type { HedgehogActor } from "../actors/Hedgehog";
+import { sample } from "../misc/utils";
 import type { HedgehogModeInterface } from "../types";
 
 /**
@@ -21,6 +22,9 @@ const SOUNDS = [
   "weapon_switch",
   "yippie",
   "shareholder_value",
+  "catch_phrases",
+  "you_stay_classy_san_diego",
+  "laugh",
   "gameover",
 ] as const;
 
@@ -31,6 +35,14 @@ const OTHERS_VOLUME = 0.4;
 // The same sound again inside this is the same sound (a wave of bots all
 // firing on one frame).
 const SAME_SOUND_MS = 40;
+// Something smug after you knock one out: sometimes, and not every time.
+const QUIPS: [Sound, ...Sound[]] = [
+  "catch_phrases",
+  "you_stay_classy_san_diego",
+  "shareholder_value",
+];
+const QUIP_CHANCE = 0.35;
+const QUIP_GAP_MS = 8000;
 
 export class SoundEffects {
   muted = false;
@@ -38,6 +50,7 @@ export class SoundEffects {
   private output?: GainNode;
   private buffers = new Map<Sound, AudioBuffer>();
   private lastPlayed = new Map<Sound, number>();
+  private lastQuip = -Infinity;
   private teardown: (() => void)[];
 
   constructor(
@@ -68,11 +81,24 @@ export class SoundEffects {
           this.play("hit");
         }
       }),
-      events.on("death", ({ victim, killer }) =>
-        victim.options.player
-          ? this.play("die")
-          : this.play("oof", loudness(killer))
-      ),
+      events.on("death", ({ victim, killer }) => {
+        if (victim.options.player) {
+          this.play("die");
+          // And they think it's hilarious.
+          this.play("laugh", OTHERS_VOLUME * 2, 0.7);
+          return;
+        }
+        this.play("oof", loudness(killer));
+        const now = performance.now();
+        if (
+          killer?.options.player &&
+          now - this.lastQuip > QUIP_GAP_MS &&
+          Math.random() < QUIP_CHANCE
+        ) {
+          this.lastQuip = now;
+          this.play(sample(QUIPS), 1, 0.4);
+        }
+      }),
       events.on("pickup", ({ hog, kind }) => {
         if (hog.options.player) {
           this.play(kind === "pizza" ? "eat" : "weapon_switch");
@@ -101,7 +127,8 @@ export class SoundEffects {
     void this.context.resume();
   }
 
-  play(sound: Sound, volume = 1): void {
+  /** `delay` is in seconds, to let one sound land before the next. */
+  play(sound: Sound, volume = 1, delay = 0): void {
     const buffer = this.buffers.get(sound);
     const { context, output } = this;
     if (!buffer || !context || !output || context.state !== "running") {
@@ -119,7 +146,7 @@ export class SoundEffects {
     const gain = context.createGain();
     gain.gain.value = volume;
     source.connect(gain).connect(output);
-    source.start();
+    source.start(context.currentTime + delay);
   }
 
   /** On hold (the game's paused), or back. */

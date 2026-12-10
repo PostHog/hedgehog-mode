@@ -41,7 +41,7 @@ import { SoundEffects } from "./sounds";
 import { Brain, SKILLS } from "./brain";
 import { popText } from "../misc/popText";
 import { solidPlatforms } from "../items/SyncedPlatform";
-import { Pickup, PickupKind } from "./pickups";
+import { Pickup, PickupKind, PickupSpot } from "./pickups";
 import {
   blast,
   distanceToBounds,
@@ -728,7 +728,11 @@ export class HogWars implements GameElement {
     const taken = new Set(
       [...this.pickups].map((pickup) => pickup.onPlatform).filter(Boolean)
     );
-    const spots = this.platforms().filter((platform) => {
+    // The page's platforms, or the arena's floating islands.
+    const islands = this.game.elements.filter(
+      (el): el is PickupSpot => el.rigidBody?.label === "FloatingPlatform"
+    );
+    const spots = [...this.platforms(), ...islands].filter((platform) => {
       const { min, max } = platform.rigidBody.bounds;
       return (
         !taken.has(platform) &&

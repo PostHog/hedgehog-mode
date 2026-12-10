@@ -1,6 +1,5 @@
 import type { HedgehogActor } from "../actors/Hedgehog";
 import type { HedgeHogMode } from "../hedgehog-mode";
-import { sample } from "../misc/utils";
 import { savedPlayer } from "../state";
 import { ArenaAudio } from "./audio";
 import { Terrain } from "./terrain";
@@ -80,7 +79,7 @@ export class Arena {
           this.terrain.addPlatforms(PLATFORMS);
         }
         if (waves.status.between && !this.snapshot.between) {
-          this.audio.play(sample(["yippie", "shareholder_value"]));
+          this.audio.play("yippie");
         }
         this.set(waves.status);
       },
@@ -159,16 +158,21 @@ export class Arena {
   }
 
   /**
-   * The same map, made to fit the new size. ponytail: craters and platforms
-   * don't survive it (the hills are rebuilt from the seed); keep them if
-   * resizing mid-fight turns out to matter.
+   * Fit the new size. On the title it's the same map drawn afresh for it;
+   * mid-run the map stays as it is, craters and all (see Terrain.resize).
    */
   private onResize = (): void => {
     clearTimeout(this.resizing);
     this.resizing = setTimeout(() => {
-      this.terrain.destroy();
-      this.terrain = this.buildTerrain(this.terrain.seed);
-      // Everyone back inside the walls, and on top of the ground.
+      let dy = 0;
+      if (this.snapshot.phase === "title") {
+        this.terrain.destroy();
+        this.terrain = this.buildTerrain(this.terrain.seed);
+      } else {
+        dy = this.terrain.resize(window.innerWidth, window.innerHeight);
+        this.terrain.addPlatforms(PLATFORMS);
+      }
+      // Everyone down with the ground, inside the walls, and on top of it.
       const width = window.innerWidth;
       for (const hog of this.game.getAllHedgehogs()) {
         const { position, bounds } = hog.rigidBody!;
@@ -176,7 +180,7 @@ export class Arena {
         const feet = bounds.max.y - position.y;
         hog.setPosition({
           x,
-          y: Math.min(position.y, this.terrain.groundY(x) - feet - 1),
+          y: Math.min(position.y + dy, this.terrain.groundY(x) - feet - 1),
         });
       }
     }, RESIZE_SETTLE_MS);

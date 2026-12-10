@@ -1,11 +1,6 @@
-// The arena's screens: the-game's beige pixel panels, with stepped corners.
-const STEP_CORNERS = (s: number) => `polygon(
-  0 ${s * 2}px, ${s}px ${s * 2}px, ${s}px ${s}px, ${s * 2}px ${s}px, ${s * 2}px 0,
-  calc(100% - ${s * 2}px) 0, calc(100% - ${s * 2}px) ${s}px, calc(100% - ${s}px) ${s}px, calc(100% - ${s}px) ${s * 2}px, 100% ${s * 2}px,
-  100% calc(100% - ${s * 2}px), calc(100% - ${s}px) calc(100% - ${s * 2}px), calc(100% - ${s}px) calc(100% - ${s}px), calc(100% - ${s * 2}px) calc(100% - ${s}px), calc(100% - ${s * 2}px) 100%,
-  ${s * 2}px 100%, ${s * 2}px calc(100% - ${s}px), ${s}px calc(100% - ${s}px), ${s}px calc(100% - ${s * 2}px), 0 calc(100% - ${s * 2}px)
-)`;
+import { STEP_CORNERS } from "../ui/pixel";
 
+// The arena's screens: the-game's beige pixel panels, with stepped corners.
 export const arenaStyles = `
   .Arena {
     --arena-beige: #c8a989;

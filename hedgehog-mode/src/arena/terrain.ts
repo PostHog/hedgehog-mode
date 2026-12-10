@@ -69,22 +69,31 @@ function fractalNoise(random: () => number, octaves: number) {
 
 const snap = (y: number) => Math.round(y / COLUMN) * COLUMN;
 
+/**
+ * The top of column `i` (screen y), for hills laid out across a screen this
+ * size. Past its right edge they carry on, for a window made wider.
+ */
+function hillsFor(seed: number, width: number, height: number) {
+  const hills = fractalNoise(seededRandom(seed), 3);
+  const columns = Math.ceil(width / COLUMN);
+  const base = height * 0.12;
+  const amplitude = height * 0.36;
+  return (i: number) => {
+    const n = hills((i / columns) * 3.2);
+    // Stretched, so there are real hills and valleys, not a gentle wobble.
+    const h = base + amplitude * Math.min(1, Math.max(0, (n - 0.2) / 0.6));
+    return snap(height - h);
+  };
+}
+
 /** The top of each column (screen y), for a screen this size. */
 export function generateTops(
   seed: number,
   width: number,
   height: number
 ): number[] {
-  const hills = fractalNoise(seededRandom(seed), 3);
-  const columns = Math.ceil(width / COLUMN);
-  const base = height * 0.12;
-  const amplitude = height * 0.36;
-  return Array.from({ length: columns }, (_, i) => {
-    const n = hills((i / columns) * 3.2);
-    // Stretched, so there are real hills and valleys, not a gentle wobble.
-    const h = base + amplitude * Math.min(1, Math.max(0, (n - 0.2) / 0.6));
-    return snap(height - h);
-  });
+  const topAt = hillsFor(seed, width, height);
+  return Array.from({ length: Math.ceil(width / COLUMN) }, (_, i) => topAt(i));
 }
 
 /**
@@ -165,15 +174,22 @@ class GroundRun implements GameElement {
 const keyOf = (run: Run) => `${run.from}:${run.to}:${run.top}`;
 
 export class Terrain implements Level {
-  readonly tops: number[];
-  private readonly width = window.innerWidth;
-  private readonly height = window.innerHeight;
+  readonly tops: number[] = [];
+  private width = window.innerWidth;
+  private height = window.innerHeight;
+  // The hills, as generated for the window the map was made in, and how far
+  // they've moved down since (the ground follows the bottom of the window).
+  private readonly hills: (i: number) => number;
+  private readonly bornHeight = this.height;
+  private shift = 0;
   // Where the ground started out: the soil's layers follow it, so a crater
   // shows the layers it cut through.
-  private readonly surface: number[];
-  private readonly grassy: boolean[];
-  private readonly grassColour: number[];
-  private readonly layers: number[][];
+  private readonly surface: number[] = [];
+  private readonly grassy: boolean[] = [];
+  private readonly grassColour: number[] = [];
+  private readonly layers: number[][] = [];
+  private readonly random: () => number;
+  private readonly wobble: (x: number) => number;
   private readonly view = new Graphics();
   private readonly runs = new Map<string, GroundRun>();
   private readonly walls: Matter.Body[];
@@ -183,24 +199,13 @@ export class Terrain implements Level {
     private game: HedgehogModeInterface,
     readonly seed: number
   ) {
-    this.tops = generateTops(seed, this.width, this.height);
-    this.surface = [...this.tops];
-    this.grassy = this.tops.map(() => true);
-    const random = seededRandom(seed + 1);
-    const wobble = fractalNoise(seededRandom(seed + 2), 2);
-    this.grassColour = this.tops.map(
-      () => GRASS_COLOURS[Math.floor(random() * GRASS_COLOURS.length)]
-    );
-    // Each column's layer boundaries, as depths below its starting surface.
-    this.layers = this.tops.map((_, i) => {
-      const depths: number[] = [];
-      let depth = GRASS;
-      for (let k = 0; depth < this.height; k++) {
-        depth += 12 + Math.round(wobble(i / 20 + k * 7.3) * 16);
-        depths.push(depth);
-      }
-      return depths;
-    });
+    this.hills = hillsFor(seed, this.width, this.height);
+    this.random = seededRandom(seed + 1);
+    this.wobble = fractalNoise(seededRandom(seed + 2), 2);
+    const columns = Math.ceil(this.width / COLUMN);
+    for (let i = 0; i < columns; i++) {
+      this.addColumn(i);
+    }
 
     this.walls = [-WALL / 2, this.width + WALL / 2].map((x) =>
       Matter.Bodies.rectangle(x, this.height / 2, WALL, this.height * 4, {
@@ -217,6 +222,57 @@ export class Terrain implements Level {
     game.app.stage.addChildAt(this.view, 0);
     this.syncRuns();
     this.draw();
+  }
+
+  /**
+   * Fit a resized window, keeping the map as it is (craters and all): the
+   * ground stays on the bottom, columns come and go at the right, and
+   * platforms that no longer fit go. Returns how far everything moved down.
+   */
+  resize(width: number, height: number): number {
+    const shift = snap(height - this.bornHeight);
+    const dy = shift - this.shift;
+    this.shift = shift;
+    this.width = width;
+    this.height = height;
+    for (let i = 0; i < this.tops.length; i++) {
+      this.tops[i] += dy;
+      this.surface[i] += dy;
+    }
+    const columns = Math.ceil(width / COLUMN);
+    for (const list of [
+      this.tops,
+      this.surface,
+      this.grassy,
+      this.grassColour,
+      this.layers,
+    ]) {
+      list.length = Math.min(list.length, columns);
+    }
+    for (let i = this.tops.length; i < columns; i++) {
+      this.addColumn(i);
+    }
+    // ponytail: the walls are 4x the window tall from the start, so they
+    // cover anything short of a window four times taller.
+    Matter.Body.setPosition(this.walls[0], { x: -WALL / 2, y: height / 2 });
+    Matter.Body.setPosition(this.walls[1], {
+      x: width + WALL / 2,
+      y: height / 2,
+    });
+    for (const platform of this.platforms) {
+      const { path } = platform;
+      path.y += dy;
+      if (
+        path.x + path.swing + path.width > width ||
+        path.y - path.lift < PLATFORM_CEILING / 2
+      ) {
+        this.platforms.delete(platform);
+        this.game.removeElement(platform);
+      }
+    }
+    this.syncRuns();
+    this.draw();
+    return dy;
   }
 
   groundY(x: number): number {
@@ -360,6 +416,24 @@ export class Terrain implements Level {
     this.platforms.clear();
     Matter.Composite.remove(this.game.engine.world, this.walls);
     this.view.destroy();
+  }
+
+  /** Column `i`, fresh: grass on top, its soil's layers under. */
+  private addColumn(i: number): void {
+    const top = this.hills(i) + this.shift;
+    this.tops[i] = top;
+    this.surface[i] = top;
+    this.grassy[i] = true;
+    this.grassColour[i] =
+      GRASS_COLOURS[Math.floor(this.random() * GRASS_COLOURS.length)];
+    // The layer boundaries, as depths below its starting surface.
+    const depths: number[] = [];
+    let depth = GRASS;
+    for (let k = 0; depth < this.height; k++) {
+      depth += 12 + Math.round(this.wobble(i / 20 + k * 7.3) * 16);
+      depths.push(depth);
+    }
+    this.layers[i] = depths;
   }
 
   /** Only the runs a crater changed are rebuilt. */

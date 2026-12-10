@@ -38,7 +38,7 @@ We keep `the-game`'s art, sounds, copy and a few ideas. We drop its code.
 | Weapon art              | Floating weapon, no armless bodies. `the-game`'s `-held` sprites already include a paw gripping the weapon and are drawn in the hog's 80px frame. Laid over the normal body, they read well on every skin.                                            |
 | Packaging               | One package. Hog Wars is a lazy `import()` chunk, so overlay users who never fight don't pay for it. esbuild (the extension) inlines it.                                                                                                              |
 | Physics                 | Keep Matter.js.                                                                                                                                                                                                                                       |
-| Existing PRs (#34, #69) | Not part of this work.                                                                                                                                                                                                                                |
+| Existing PRs (#34, #69) | #34 (Punch, closed) isn't part of this work. #69 (Monsoon) is the source for P4: see P4.                                                                                                                                                              |
 
 ## Phases
 
@@ -173,8 +173,9 @@ It rains money. The hogs chase it with P2's path follower.
 - [x] **Title and pause screens:** `the-game`'s logo, sky and clouds (shrunk to their real pixel
       size: 13KB, from 1.7MB), beige pixel panels. Start, a new map, esc to pause, quit to the
       title for a fresh map. The controls are the-game's key icons (arrows, WASD, shift to run,
-      alt to moonwalk, esc), and resizing the window rebuilds the same map to fit (craters and
-      platforms don't survive it).
+      alt to moonwalk, esc), and resizing the window fits the map to it: on the title it's drawn
+      afresh, mid-run it's kept as it is (craters included), with the ground on the bottom of the
+      window and hills coming and going at the right.
 - [x] **Waves:** wave n is n + 1 bots (up to 12), and they're all after you. Nobody respawns.
       Clear a wave ("competition squashed.") and the next drops in 4s later, with a WAVE n banner.
       The HUD (top left) shows the wave, your knockouts, health and weapon. Hog Wars runs the fight;
@@ -186,7 +187,8 @@ It rains money. The hogs chase it with P2's path follower.
       `the-game`'s: up and down, across, diagonally or in a loop, none of their paths crossing.
       Up to six (fewer on a small screen), topped up each wave. One-way like the
       page's platforms, on the nav graph, and they carry whoever's on them (`carryRiders`, shared
-      with the page's moving platforms). Shots stop on them; a blast takes one out entirely.
+      with the page's moving platforms). Shots stop on them; a blast takes one out entirely. Pickups land on them too (about two in
+      three), and ride along.
 - **Tuning:** an idle player lasts about 20s of wave 1. Waves only grow in size; giants, skill
   and pickups could ramp too.
 - [x] **Audio:** `the-game`'s sounds as mono MP3s (100KB together) under `assets/sounds/`,
@@ -198,7 +200,10 @@ It rains money. The hogs chase it with P2's path follower.
       sting. Mute with m or the corner button. Hog Wars on a page gets the same effects
       (`hogwars/sounds.ts`), off until you turn them on in the Hog wars menu or the HUD; the
       choice is saved (`hogWarsSound`), and nothing downloads until it's on. There, only hits you
-      take or land make a sound: the bots fighting each other never stop. The font is the system monospace, so nothing loads from Google.
+      take or land make a sound: the bots fighting each other never stop. Knock one out and,
+      now and then, there's a catch phrase (`catch_phrases`, `you_stay_classy_san_diego`,
+      `shareholder_value`); go down and the bots laugh. The on-page HUD wears the arena's beige
+      pixel panel (`ui/pixel.ts` has the stepped corners both use). The font is the system monospace, so nothing loads from Google.
 - [x] **e2e:** `/arena` renders `HogWarsArena` under the MV3 policy (no eval, no blob worker),
       starts a run, fires into the ground, and checks the frames move, the art and sounds load,
       and nothing reached for eval.
@@ -220,6 +225,17 @@ Extract a mod API from the seams above. Monsoon's needs are the spec:
 
 Port Monsoon and Punch as acceptance tests. Monsoon has to run with zero special cases in the
 engine.
+
+**Monsoon comes from its contributor's PR, not a rewrite.** #69 (`monsoon-mod`, from
+tanmaysahare's fork, opened against `the-game`) is the source. Don't merge it, and don't port it
+from scratch:
+
+1. Branch a copy of their branch.
+2. Rework that copy to run on our system (the mod API, on top of the P3 branch).
+3. Open a PR from the rework into their branch, so the changes land in their PR first.
+4. Their PR then retargets our P3 branch instead of `the-game`.
+
+That keeps their PR, and their name on it, as where Monsoon arrives.
 
 ## Weapons (P1 tuning)
 
@@ -247,4 +263,4 @@ restores 40 health. Health is 100.
 
 - the `ui/*` kit
 - the `shock` animation
-- the catch phrases (the rest of the sounds and `timeattack.mp3` are in, see P3 Audio)
+- nothing left on the sound side: everything worth having is in (see P3 Audio)

@@ -1,3 +1,5 @@
+import { STEP_CORNERS } from "./pixel";
+
 export const styles = `
   :host {
     --color-text: #222;
@@ -174,21 +176,48 @@ export const styles = `
     100% { opacity: 0; }
   }
 
+  /* the-game's beige pixel panel, like the arena's (whatever the theme). */
   .HogWarsHUD {
+    --hud-beige: #c8a989;
+    --hud-beige-dark: #b89065;
+    --hud-brown: #593a17;
+    --hud-red: #c22324;
+
     position: fixed;
     top: 10px;
     right: 10px;
-    min-width: 180px;
+    min-width: 200px;
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-xs);
-    padding: var(--spacing-xs);
-    border: 2px solid var(--color-border);
-    border-radius: var(--border-radius-md);
-    background-color: var(--color-background);
-    box-shadow: 0 10px 15px -3px var(--color-shadow);
-    font-size: 13px;
+    gap: 6px;
+    padding: 12px 16px 14px;
+    background: var(--hud-beige);
+    clip-path: ${STEP_CORNERS(4)};
+    box-shadow: inset 0 -4px 0 var(--hud-beige-dark);
+    font: 13px monospace;
+    color: var(--hud-brown);
     pointer-events: auto;
+  }
+
+  .HogWarsHUD .Button {
+    padding: 4px 8px 6px;
+    font: bold 11px monospace;
+    text-transform: uppercase;
+    color: var(--hud-brown);
+    background: var(--hud-beige-dark);
+    border: none;
+    border-radius: 0;
+    clip-path: ${STEP_CORNERS(2)};
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+  }
+
+  .HogWarsHUD .Button:hover {
+    filter: brightness(1.08);
+  }
+
+  .HogWarsHUD .Button--active {
+    color: white;
+    background: var(--hud-red);
   }
 
   .HogWarsHUD__tally {
@@ -199,7 +228,7 @@ export const styles = `
   }
 
   .HogWarsHUD__vs {
-    color: var(--color-danger);
+    color: var(--hud-red);
   }
 
   .HogWarsHUD__row {
@@ -210,10 +239,9 @@ export const styles = `
 
   .HogWarsHUD__health {
     flex: 1;
-    height: 8px;
-    border: 1px solid var(--color-border);
-    border-radius: 2px;
-    overflow: hidden;
+    height: 10px;
+    padding: 2px;
+    background: var(--hud-brown);
   }
 
   .HogWarsHUD__healthFill {
@@ -233,8 +261,8 @@ export const styles = `
 
   .HogWarsHUD__difficulty .Button {
     flex: 1;
-    padding: 2px 4px;
-    font-size: 11px;
+    padding: 3px 4px 5px;
+    font-size: 10px;
   }
 
   .HogWarsHUD__leaders {

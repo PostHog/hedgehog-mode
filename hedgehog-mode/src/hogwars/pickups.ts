@@ -1,6 +1,6 @@
+import type Matter from "matter-js";
 import { Sprite } from "pixi.js";
 import type { HedgehogActor } from "../actors/Hedgehog";
-import type { SyncedPlatform } from "../items/SyncedPlatform";
 import type { AvailableSpriteFrames } from "../sprites/sprites";
 import type { GameElement, UpdateTicker } from "../types";
 import type { Vec } from "./aim";
@@ -8,6 +8,9 @@ import type { HogWars } from "./session";
 import { WEAPONS, WeaponKind } from "./weapons";
 
 export type PickupKind = Exclude<WeaponKind, "gun"> | "pizza";
+
+/** Something a pickup can sit on: a page element, or the arena's islands. */
+export type PickupSpot = GameElement & { rigidBody: Matter.Body };
 
 const LIFETIME_MS = 20000;
 const BLINK_MS = 3000;
@@ -24,9 +27,9 @@ const CENTERS: Record<PickupKind, Vec> = {
 };
 
 /**
- * Something to grab, hovering on top of a page element (or the floor). It's
- * pinned to its platform, so it scrolls with the page, and it leaves when the
- * platform does.
+ * Something to grab, hovering on top of a platform (or the floor). It's
+ * pinned to its platform, so it scrolls with the page or drifts with the
+ * island, and it leaves when the platform does.
  */
 export class Pickup implements GameElement {
   isInteractive = false;
@@ -39,7 +42,7 @@ export class Pickup implements GameElement {
     readonly kind: PickupKind,
     // Where it sits: on a platform (at `offset` px from its left edge), or on
     // the floor at x = `offset`.
-    private platform: SyncedPlatform | undefined,
+    private platform: PickupSpot | undefined,
     private offset: number
   ) {
     const frame =
@@ -57,7 +60,7 @@ export class Pickup implements GameElement {
     session.game.app.stage.addChild(this.view);
   }
 
-  get onPlatform(): SyncedPlatform | undefined {
+  get onPlatform(): PickupSpot | undefined {
     return this.platform;
   }
 

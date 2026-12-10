@@ -118,9 +118,16 @@ function Scoreboard({
           )
         )}
       </div>
-      <Button onClick={() => game.stopHogWars()}>
-        {game.options.arena ? "Quit" : "Ceasefire"}
-      </Button>
+      <div className="HogWarsHUD__buttons">
+        <Button
+          active={s.sound}
+          title="sound effects"
+          onClick={() => session.setSound(!s.sound)}
+        >
+          {s.sound ? "sound on" : "sound off"}
+        </Button>
+        <Button onClick={() => game.stopHogWars()}>Ceasefire</Button>
+      </div>
     </div>
   );
 }

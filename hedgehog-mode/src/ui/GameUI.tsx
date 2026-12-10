@@ -321,6 +321,7 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
                 <strong>full screen</strong>
                 <span>the whole game. hills, craters, nowhere to hide.</span>
               </button>
+              <PageSoundToggle game={game} />
             </div>
           )}
 
@@ -330,5 +331,23 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Sound effects for Hog Wars on the page: off unless you ask. Remembered. */
+function PageSoundToggle({ game }: { game: HedgeHogMode }) {
+  const [on, setOn] = useState(
+    () => game.stateManager?.getState().hogWarsSound ?? false
+  );
+  return (
+    <button
+      className="WarMenuSound"
+      onClick={() => {
+        setOn(!on);
+        game.stateManager?.setHogWarsSound(!on);
+      }}
+    >
+      sound effects on the page: <strong>{on ? "on" : "off"}</strong>
+    </button>
   );
 }

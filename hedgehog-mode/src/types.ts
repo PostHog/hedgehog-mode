@@ -41,6 +41,8 @@ export type HedgehogModeGameState = {
   options: HedgehogActorOptions;
   /** The last Hog Wars difficulty picked. */
   hogWarsDifficulty?: HogWarsDifficulty;
+  /** Sound effects for Hog Wars on the page. Off unless you turn them on. */
+  hogWarsSound?: boolean;
 };
 
 export type HedgehogModeConfig = {

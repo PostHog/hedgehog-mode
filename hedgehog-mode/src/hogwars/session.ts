@@ -37,6 +37,7 @@ export type HogWarsRules = {
 };
 import type { Vec } from "./aim";
 import { HOG_WARS_DIFFICULTIES, HogWarsDifficulty } from "./difficulty";
+import { SoundEffects } from "./sounds";
 import { Brain, SKILLS } from "./brain";
 import { popText } from "../misc/popText";
 import { solidPlatforms } from "../items/SyncedPlatform";
@@ -120,6 +121,8 @@ export type HogWarsSnapshot = {
   ammo: number | null;
   knockedOut: boolean;
   difficulty: HogWarsDifficulty;
+  /** Sound effects on. On a page only: the arena has its own. */
+  sound: boolean;
   phase: HogWarsStatus["phase"];
   countdown?: number;
 };
@@ -162,6 +165,8 @@ export class HogWars implements GameElement {
   private countdown?: number;
   private level: HogWarsDifficulty;
   private nextBotAt: number;
+  // On a page only: the arena brings its own (see arena/audio).
+  private sounds?: SoundEffects;
 
   constructor(
     readonly game: HedgehogModeInterface,
@@ -170,6 +175,15 @@ export class HogWars implements GameElement {
     const { gravity } = game.engine;
     this.gravity = gravity.y * gravity.scale * STEP_MS * STEP_MS;
     this.level = game.stateManager?.getState().hogWarsDifficulty ?? "medium";
+    if (!game.options.arena) {
+      this.sounds = new SoundEffects(game, `${game.options.assetsUrl}/sounds`);
+      const on = game.stateManager?.getState().hogWarsSound ?? false;
+      this.sounds.setMuted(!on);
+      if (on) {
+        // Started by a click or a typed "hogwars": the browser allows it.
+        this.sounds.start();
+      }
+    }
     this.nextBotAt = game.clock.now + FIRST_BOT_MS;
     this.snapshot = this.buildSnapshot();
     game.elements.push(this);
@@ -254,6 +268,24 @@ export class HogWars implements GameElement {
   setDifficulty(difficulty: HogWarsDifficulty): void {
     this.level = difficulty;
     this.game.stateManager?.setHogWarsDifficulty(difficulty);
+    this.changed();
+  }
+
+  get sound(): boolean {
+    return !!this.sounds && !this.sounds.muted;
+  }
+
+  /** Sound effects on or off (on a page). Remembered. */
+  setSound(on: boolean): void {
+    if (!this.sounds) {
+      return;
+    }
+    this.sounds.setMuted(!on);
+    if (on) {
+      // Nothing's downloaded until it's wanted.
+      this.sounds.start();
+    }
+    this.game.stateManager?.setHogWarsSound(on);
     this.changed();
   }
 
@@ -465,6 +497,7 @@ export class HogWars implements GameElement {
     }
     this.stopped = true;
     this.teardown.forEach((fn) => fn());
+    this.sounds?.destroy();
     if (this.slowMo) {
       this.game.setSpeed(this.slowMo.from);
       this.slowMo = undefined;
@@ -853,6 +886,7 @@ export class HogWars implements GameElement {
       ammo: weapon && Number.isFinite(weapon.ammo) ? weapon.ammo : null,
       knockedOut: !!player?.isDead,
       difficulty: this.level,
+      sound: this.sound,
       phase: this.phase,
       countdown: this.countdown,
     };

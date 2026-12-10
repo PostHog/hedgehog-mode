@@ -189,13 +189,16 @@ It rains money. The hogs chase it with P2's path follower.
       with the page's moving platforms). Shots stop on them; a blast takes one out entirely.
 - **Tuning:** an idle player lasts about 20s of wave 1. Waves only grow in size; giants, skill
   and pickups could ramp too.
-- [x] **Audio:** `the-game`'s sounds as mono MP3s (100KB together) under `assets/arena/`,
+- [x] **Audio:** `the-game`'s sounds as mono MP3s (100KB together) under `assets/sounds/`,
       decoded into Web Audio buffers, with a little pitch wobble. They
       play off game events (`jump`, `fire`, `explosion`, `pickup`, `damage`, `death`): yours at
       full volume, everyone else's quieter. `timeattack.mp3` (950KB, streamed by an `<audio>`)
       fades in as soon as the browser allows (straight away from the overlay, else on the first
       click or key) and plays throughout; pause holds the effects; game over drops it out for the
-      sting. Mute with m or the corner button. The font is the system monospace, so nothing loads from Google.
+      sting. Mute with m or the corner button. Hog Wars on a page gets the same effects
+      (`hogwars/sounds.ts`), off until you turn them on in the Hog wars menu or the HUD; the
+      choice is saved (`hogWarsSound`), and nothing downloads until it's on. There, only hits you
+      take or land make a sound: the bots fighting each other never stop. The font is the system monospace, so nothing loads from Google.
 - [x] **e2e:** `/arena` renders `HogWarsArena` under the MV3 policy (no eval, no blob worker),
       starts a run, fires into the ground, and checks the frames move, the art and sounds load,
       and nothing reached for eval.

@@ -105,6 +105,11 @@ export class GameStateManager {
     this.persistState();
   }
 
+  setHogWarsSound(on: boolean) {
+    this.state.hogWarsSound = on;
+    this.persistState();
+  }
+
   private persistState() {
     this.config.state = this.state;
     if (this.config.onStateChange) {

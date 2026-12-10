@@ -206,12 +206,10 @@ test.describe("the arena (HogWarsArena), extension build, MV3", () => {
   }) => {
     const failures = collectFailures(page);
     const badAssets: string[] = [];
-    const arenaAssets = new Set<string>();
+    const assets = new Set<string>();
     page.on("response", (response) => {
       const { pathname } = new URL(response.url());
-      if (pathname.startsWith("/assets/arena/")) {
-        arenaAssets.add(pathname);
-      }
+      assets.add(pathname);
       if (response.status() >= 400) {
         badAssets.push(`${response.status()} ${pathname}`);
       }
@@ -264,10 +262,8 @@ test.describe("the arena (HogWarsArena), extension build, MV3", () => {
     ).not.toBe(0);
 
     expect(badAssets, "assets that failed to load").toEqual([]);
-    for (const asset of ["sky.png", "logo.png", "sounds/pew.mp3"]) {
-      expect(arenaAssets, `${asset} never loaded`).toContain(
-        `/assets/arena/${asset}`
-      );
+    for (const asset of ["arena/sky.png", "arena/logo.png", "sounds/pew.mp3"]) {
+      expect(assets, `${asset} never loaded`).toContain(`/assets/${asset}`);
     }
     expect(
       matching(failures, EVAL_VIOLATION),

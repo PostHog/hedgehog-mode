@@ -37,7 +37,7 @@ export class Arena {
   private resizing?: ReturnType<typeof setTimeout>;
 
   constructor(private game: HedgeHogMode) {
-    this.audio = new ArenaAudio(game, `${game.options.assetsUrl}/arena`);
+    this.audio = new ArenaAudio(game, game.options.assetsUrl);
     this.terrain = this.buildTerrain(newSeed());
     this.player = game.spawnHedgehog({
       ...savedPlayer(game.options),

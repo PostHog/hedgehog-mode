@@ -37,8 +37,8 @@ async function copyAssets() {
   const from = join(root, "node_modules/@posthog/hedgehog-mode/assets");
   const to = join(root, "assets");
   await mkdir(to, { recursive: true });
-  // The arena's art and sound come too: the dialog can open it.
-  for (const file of ["sprites.png", "sprites.json", "arena"]) {
+  // Hog Wars' sounds and the arena's art and music come too.
+  for (const file of ["sprites.png", "sprites.json", "sounds", "arena"]) {
     await cp(join(from, file), join(to, file), { recursive: true });
   }
 }

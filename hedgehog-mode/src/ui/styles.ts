@@ -221,9 +221,14 @@ export const styles = `
     transition: width 150ms;
   }
 
-  .HogWarsHUD__difficulty {
+  .HogWarsHUD__difficulty,
+  .HogWarsHUD__buttons {
     display: flex;
     gap: 2px;
+  }
+
+  .HogWarsHUD__buttons .Button {
+    flex: 1;
   }
 
   .HogWarsHUD__difficulty .Button {
@@ -311,6 +316,21 @@ export const styles = `
 
   .WarMenuOption span {
     opacity: 0.7;
+  }
+
+  .WarMenuSound {
+    align-self: flex-start;
+    padding: 0;
+    font-family: var(--font-family);
+    font-size: var(--font-size-sm);
+    color: var(--color-text);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .WarMenuSound:hover {
+    text-decoration: underline;
   }
 
   .DialogBoxControlsLeft {

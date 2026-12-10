@@ -866,7 +866,10 @@ export class HedgehogActor extends Actor {
       this.game.log("Hit something above");
       // We check if it is a platform and if so we ignore it
 
-      if (element instanceof SyncedPlatform) {
+      if (
+        element instanceof SyncedPlatform ||
+        element.rigidBody?.label === "FloatingPlatform"
+      ) {
         pair.isActive = false;
       }
     }

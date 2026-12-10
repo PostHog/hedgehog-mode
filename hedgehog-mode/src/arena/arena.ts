@@ -62,7 +62,13 @@ export class Arena {
     }
     const waves = new Waves(
       this.game,
-      () => this.set(waves.status),
+      () => {
+        if (waves.status.wave !== this.snapshot.wave) {
+          // A new wave: and a fresh platform or two, if any got blown up.
+          this.terrain.addPlatforms(3);
+        }
+        this.set(waves.status);
+      },
       () => this.set({ phase: "over" })
     );
     this.waves = waves;
@@ -113,6 +119,7 @@ export class Arena {
 
   private buildTerrain(seed: number): Terrain {
     const terrain = new Terrain(this.game, seed);
+    terrain.addPlatforms(2);
     this.game.level = terrain;
     return terrain;
   }

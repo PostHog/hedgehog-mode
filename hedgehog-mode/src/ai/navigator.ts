@@ -107,7 +107,11 @@ export class Navigator {
     };
     for (const element of this.game.elements) {
       const body = element.rigidBody;
-      if (body?.label === "SyncedPlatform" && !body.isSensor) {
+      if (
+        (body?.label === "SyncedPlatform" ||
+          body?.label === "FloatingPlatform") &&
+        !body.isSensor
+      ) {
         surfaces.push({
           id: idOf(element),
           left: body.bounds.min.x,

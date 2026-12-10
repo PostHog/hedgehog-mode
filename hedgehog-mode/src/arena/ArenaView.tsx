@@ -198,8 +198,8 @@ function TitleScreen({
       <div className="ArenaPanel">
         <p>
           the game where knocking out hedgehogs is legal and, frankly,
-          encouraged. grab weapons, blow holes in the scenery, and be the last
-          hog standing. (you won't be. they respawn.)
+          encouraged. they come in waves, and they're all here for you. grab
+          weapons, blow holes in the scenery, last as long as you can.
         </p>
         <dl className="ArenaControls">
           <dt>a d / ← →</dt>

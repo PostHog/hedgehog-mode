@@ -180,7 +180,10 @@ It rains money. The hogs chase it with P2's path follower.
 - [x] **Game over:** you go down, the screen dims, `the-game`'s GAME OVER rises: the wave you
       reached, your knockouts, and an epitaph. Again (a new map, straight in) or back to the title.
       Every run starts clean, on a new map.
-- **Floating platforms** move on the clock and carry whatever is riding them.
+- [x] **Floating platforms:** grassy islands bobbing up and down on game time (so pause stops
+      them), like `the-game`'s. Two to start, topped up to three each wave. One-way like the
+      page's platforms, on the nav graph, and they carry whoever's on them (`carryRiders`, shared
+      with the page's moving platforms). Shots stop on them; a blast takes one out entirely.
 - **Tuning:** an idle player lasts about 20s of wave 1. Waves only grow in size; giants, skill
   and pickups could ramp too.
 - **Audio:** a small WebAudio player with assets compressed and loaded from `assetsUrl`. The

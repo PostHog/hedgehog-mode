@@ -4,6 +4,7 @@ import { CLIMB } from "../ai/nav";
 import { hitbox } from "../ai/navigator";
 import { COLLISIONS } from "../misc/collisions";
 import type { GameElement, HedgehogModeInterface, Level } from "../types";
+import { FloatingPlatform } from "./platforms";
 
 /**
  * The arena's ground: rolling hills from a seed, in 6px columns whose tops
@@ -21,6 +22,11 @@ const DEPTH = 80;
 // Walls just off each side, this thick, so nobody leaves the arena.
 const WALL = 200;
 const GRASS = 10;
+// Floating platforms: never higher than this, and at least this far above
+// the ground (room to walk under), and this far apart.
+const PLATFORM_CEILING = 90;
+const PLATFORM_CLEARANCE = 90;
+const PLATFORM_GAP = 40;
 
 // From the-game's palette.
 const GRASS_COLOURS = [0x6f8d4f, 0x4e7227, 0x326a1f];
@@ -169,6 +175,7 @@ export class Terrain implements Level {
   private readonly view = new Graphics();
   private readonly runs = new Map<string, GroundRun>();
   private readonly walls: Matter.Body[];
+  private readonly platforms = new Set<FloatingPlatform>();
 
   constructor(
     private game: HedgehogModeInterface,
@@ -218,7 +225,61 @@ export class Terrain implements Level {
     return this.tops[i];
   }
 
+  /** Bring the floating platforms up to `count`, where there's room. */
+  addPlatforms(count: number): void {
+    for (let tries = 0; this.platforms.size < count && tries < 30; tries++) {
+      const width = (24 + Math.floor(Math.random() * 16)) * COLUMN;
+      const x = snap(Math.random() * (this.width - width));
+      const crowded = [...this.platforms].some(
+        ({ bob }) =>
+          bob.x < x + width + PLATFORM_GAP &&
+          x < bob.x + bob.width + PLATFORM_GAP
+      );
+      let ground = this.height;
+      for (let at = x; at <= x + width; at += COLUMN) {
+        ground = Math.min(ground, this.groundY(at));
+      }
+      const high = PLATFORM_CEILING + Math.random() * 60;
+      const low = ground - PLATFORM_CLEARANCE;
+      if (crowded || low - high < 60) {
+        continue;
+      }
+      const platform = new FloatingPlatform(
+        this.game,
+        {
+          x,
+          width,
+          high,
+          low,
+          periodMs: 12000 + Math.random() * 5000,
+          phase: Math.random() * Math.PI * 2,
+        },
+        Math.random
+      );
+      this.game.elements.push(platform);
+      this.platforms.add(platform);
+    }
+  }
+
   hit(from: Matter.Vector, to: Matter.Vector): number | null {
+    // A floating platform's top, crossed either way.
+    let best: number | null = null;
+    for (const platform of this.platforms) {
+      const { min, max } = platform.rigidBody.bounds;
+      if (from.y < min.y === to.y < min.y) {
+        continue;
+      }
+      const t = (min.y - from.y) / (to.y - from.y);
+      const x = from.x + (to.x - from.x) * t;
+      if (x >= min.x && x <= max.x && (best === null || t < best)) {
+        best = t;
+      }
+    }
+    const ground = this.groundHit(from, to);
+    return ground === null || (best !== null && best < ground) ? best : ground;
+  }
+
+  private groundHit(from: Matter.Vector, to: Matter.Vector): number | null {
     const length = Math.hypot(to.x - from.x, to.y - from.y);
     // ponytail: sampled every 3px, not exact. Plenty for a 6px grid.
     const samples = Math.max(1, Math.ceil(length / 3));
@@ -234,6 +295,17 @@ export class Terrain implements Level {
   }
 
   carve(at: Matter.Vector, radius: number): void {
+    // Floating platforms in the blast go entirely.
+    for (const platform of this.platforms) {
+      const { min, max } = platform.rigidBody.bounds;
+      const dx = Math.max(min.x - at.x, 0, at.x - max.x);
+      // Its art hangs about 20px below its top.
+      const dy = Math.max(min.y - at.y, 0, at.y - (min.y + 20));
+      if (Math.hypot(dx, dy) <= radius) {
+        this.platforms.delete(platform);
+        this.game.removeElement(platform);
+      }
+    }
     const changed = carveTops(this.tops, at, radius, this.height - BEDROCK);
     if (!changed) {
       return;
@@ -257,6 +329,8 @@ export class Terrain implements Level {
   destroy(): void {
     this.runs.forEach((run) => this.game.removeElement(run));
     this.runs.clear();
+    this.platforms.forEach((platform) => this.game.removeElement(platform));
+    this.platforms.clear();
     Matter.Composite.remove(this.game.engine.world, this.walls);
     this.view.destroy();
   }

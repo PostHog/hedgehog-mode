@@ -69,6 +69,7 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
     // Small delay to not mess with the fade out animation
     clearTimeoutRef.current = setTimeout(() => {
       setUI(null);
+      setWarMenu(false);
     }, 100);
   }, [ui, visible]);
 
@@ -110,7 +111,9 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
 
   const isFullscreen = isTouchDevice && showConfiguration;
   const derivedWidth = showConfiguration ? 600 : width;
-  const MIN_WINDOW_HEIGHT = showConfiguration ? 300 : 50;
+  // The hog wars chooser needs room for both choices, even for a hog right
+  // at the top of the screen (the box moves down to fit).
+  const MIN_WINDOW_HEIGHT = showConfiguration ? 300 : warMenu ? 250 : 50;
 
   const setPosition = useCallback(
     (actor?: GameUIProps["actor"], force?: boolean) => {
@@ -176,7 +179,7 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
 
   useEffect(() => {
     setPosition(actor, true);
-  }, [showConfiguration]);
+  }, [showConfiguration, warMenu]);
 
   useEffect(() => {
     if (actor) {
@@ -251,33 +254,24 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
               >
                 Ceasefire
               </Button>
-            ) : warMenu ? (
-              <>
-                <Button
-                  onClick={() => {
-                    setWarMenu(false);
-                    void game.startHogWars();
-                    onClose?.();
-                  }}
-                >
-                  On this page
-                </Button>
-                <Button
-                  onClick={() => {
-                    setWarMenu(false);
-                    game.openArena();
-                  }}
-                >
-                  Full game
-                </Button>
-              </>
             ) : (
-              <Button onClick={() => setWarMenu(true)}>Hog wars</Button>
+              <Button
+                active={warMenu}
+                onClick={() => {
+                  setWarMenu(!warMenu);
+                  if (ui && showConfiguration) {
+                    setUI({ ...ui, screen: "dialog" });
+                  }
+                }}
+              >
+                Hog wars
+              </Button>
             )}
           </div>
           <Button
             onClick={() => {
               if (ui) {
+                setWarMenu(false);
                 setUI({
                   ...ui,
                   screen: showConfiguration ? "dialog" : "configuration",
@@ -301,7 +295,36 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
             />
           )}
 
-          {!showConfiguration && messages && (
+          {!showConfiguration && warMenu && (
+            <div className="WarMenu">
+              <div className="WarMenuTitle">
+                hog wars. where are we doing this?
+              </div>
+              <button
+                className="WarMenuOption"
+                onClick={() => {
+                  setWarMenu(false);
+                  void game.startHogWars();
+                  onClose?.();
+                }}
+              >
+                <strong>on this page</strong>
+                <span>right here. the page is the battlefield.</span>
+              </button>
+              <button
+                className="WarMenuOption"
+                onClick={() => {
+                  setWarMenu(false);
+                  game.openArena();
+                }}
+              >
+                <strong>full screen</strong>
+                <span>the whole game. hills, craters, nowhere to hide.</span>
+              </button>
+            </div>
+          )}
+
+          {!showConfiguration && !warMenu && messages && (
             <Messages messages={messages} onEnd={onClose} containerRef={ref} />
           )}
         </div>

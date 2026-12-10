@@ -275,6 +275,44 @@ export const styles = `
     border-bottom: 1px solid transparent;
     padding: 0 var(--spacing-xs);
   }
+  .WarMenu {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm);
+    font-family: var(--font-family);
+    color: var(--color-text);
+  }
+
+  .WarMenuTitle {
+    font-size: var(--font-size-sm);
+  }
+
+  .WarMenuOption {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+    padding: var(--spacing-sm);
+    font-family: var(--font-family);
+    font-size: var(--font-size-sm);
+    color: var(--color-text);
+    background: transparent;
+    border: 1px solid var(--color-border-light);
+    border-radius: var(--border-radius-sm);
+    cursor: pointer;
+    transition: background-color 300ms var(--transition-timing);
+  }
+
+  .WarMenuOption:hover {
+    background-color: var(--color-hover);
+    border-color: var(--color-border);
+  }
+
+  .WarMenuOption span {
+    opacity: 0.7;
+  }
+
   .DialogBoxControlsLeft {
     flex: 1;
     display: flex;

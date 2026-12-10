@@ -1,4 +1,6 @@
 import type { HedgehogActor } from "../actors/Hedgehog";
+import type { PickupKind } from "../hogwars/pickups";
+import type { WeaponKind } from "../hogwars/weapons";
 
 /** Everything the game announces. The UI and Hog Wars listen; mods will too. */
 export type GameEvents = {
@@ -6,6 +8,18 @@ export type GameEvents = {
   damage: { victim: HedgehogActor; amount: number; source?: HedgehogActor };
   /** Health hit zero. Fired before the hog is destroyed or knocked out. */
   death: { victim: HedgehogActor; killer?: HedgehogActor };
+  /** A hog left the ground (on purpose). */
+  jump: { hog: HedgehogActor };
+  /** A shot fired or a grenade thrown, in Hog Wars. */
+  fire: { owner: HedgehogActor; kind: WeaponKind };
+  /** Something went bang (a rocket, a grenade). */
+  explosion: {
+    at: { x: number; y: number };
+    kind: WeaponKind;
+    owner: HedgehogActor;
+  };
+  /** A hog picked up a weapon or a pizza. */
+  pickup: { hog: HedgehogActor; kind: PickupKind };
   /** Hog Wars started, moved on a phase, or stopped. */
   hogwars: HogWarsStatus;
   /** The full-screen game opened over the page (this game pauses), or closed. */

@@ -343,6 +343,7 @@ export class HogWars implements GameElement {
         : new Shot(this, owner, kind, at, velocity);
     this.projectiles.add(projectile);
     this.game.elements.push(projectile);
+    this.game.events.emit("fire", { owner, kind });
     if (WEAPONS[kind].projectile !== "grenade") {
       muzzleFlash(this, at);
     }
@@ -399,6 +400,7 @@ export class HogWars implements GameElement {
     }
 
     this.game.level?.carve(at, radius * CRATER);
+    this.game.events.emit("explosion", { at, kind, owner });
     FlameActor.fireBurst(this.game, at);
     blast(this, at, radius);
   }
@@ -416,6 +418,7 @@ export class HogWars implements GameElement {
       this.equip(hog, pickup.kind);
       popText(this.game, at, `+${pickup.kind}`, 0xf9bd2b);
     }
+    this.game.events.emit("pickup", { hog, kind: pickup.kind });
     this.changed();
     return true;
   }

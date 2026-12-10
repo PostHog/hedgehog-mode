@@ -231,11 +231,13 @@ export const arenaStyles = `
     100% { opacity: 0; }
   }
 
-  .ArenaPause {
+  .ArenaCorner {
     position: absolute;
     right: 12px;
     bottom: 12px;
     z-index: 2147483002;
+    display: flex;
+    gap: 8px;
   }
 
   @media (prefers-reduced-motion: reduce) {

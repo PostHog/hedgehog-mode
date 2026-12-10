@@ -506,6 +506,7 @@ export class HedgehogActor extends Actor {
     });
 
     this.jumps++;
+    this.game.events.emit("jump", { hog: this });
   }
 
   cancelJump(): void {

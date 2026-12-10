@@ -23,6 +23,7 @@ const LEAVE_MS = 500;
 const TITLE: ArenaSnapshot = {
   phase: "title",
   seed: 0,
+  muted: false,
   wave: 1,
   knockouts: 0,
   between: false,
@@ -79,6 +80,8 @@ export default function ArenaView({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         arena?.togglePause();
+      } else if (e.key === "m") {
+        arena?.toggleMute();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -165,14 +168,17 @@ export default function ArenaView({
             </div>
           </div>
         )}
-        {arena && snapshot.phase === "playing" && (
-          <ArenaButton
-            quiet
-            className="ArenaPause"
-            onClick={() => arena.togglePause()}
-          >
-            pause
-          </ArenaButton>
+        {arena && (
+          <div className="ArenaCorner">
+            <ArenaButton quiet onClick={() => arena.toggleMute()}>
+              {snapshot.muted ? "unmute" : "mute"}
+            </ArenaButton>
+            {snapshot.phase === "playing" && (
+              <ArenaButton quiet onClick={() => arena.togglePause()}>
+                pause
+              </ArenaButton>
+            )}
+          </div>
         )}
       </div>
     </HedgehogModeRendererContent>
@@ -212,6 +218,8 @@ function TitleScreen({
           <dd>fire at the mouse</dd>
           <dt>esc</dt>
           <dd>pause</dd>
+          <dt>m</dt>
+          <dd>mute</dd>
         </dl>
       </div>
       <div className="ArenaButtons">
@@ -232,18 +240,16 @@ function TitleScreen({
 
 function ArenaButton({
   quiet,
-  className = "",
   onClick,
   children,
 }: {
   quiet?: boolean;
-  className?: string;
   onClick: () => void;
   children: React.ReactNode;
 }) {
   return (
     <button
-      className={`ArenaButton ${quiet ? "ArenaButton--quiet" : ""} ${className}`}
+      className={`ArenaButton ${quiet ? "ArenaButton--quiet" : ""}`}
       onClick={onClick}
       // Focus would make space (jump) press it again.
       onMouseDown={(e) => e.preventDefault()}

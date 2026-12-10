@@ -1,6 +1,8 @@
 import type { HedgehogActor } from "../actors/Hedgehog";
 import type { HedgeHogMode } from "../hedgehog-mode";
+import { sample } from "../misc/utils";
 import { savedPlayer } from "../state";
+import { ArenaAudio } from "./audio";
 import { Terrain } from "./terrain";
 import { Waves, WaveStatus } from "./waves";
 
@@ -16,6 +18,7 @@ export type ArenaSnapshot = WaveStatus & {
   phase: ArenaPhase;
   /** The map: same number, same hills. */
   seed: number;
+  muted: boolean;
 };
 
 const newSeed = () => Math.floor(Math.random() * 100000);
@@ -26,8 +29,10 @@ export class Arena {
   private waves?: Waves;
   private snapshot: ArenaSnapshot;
   private listeners = new Set<() => void>();
+  private audio: ArenaAudio;
 
   constructor(private game: HedgeHogMode) {
+    this.audio = new ArenaAudio(game, `${game.options.assetsUrl}/arena`);
     this.terrain = this.buildTerrain(newSeed());
     this.player = game.spawnHedgehog({
       ...savedPlayer(game.options),
@@ -42,6 +47,7 @@ export class Arena {
     this.snapshot = {
       phase: "title",
       seed: this.terrain.seed,
+      muted: false,
       wave: 1,
       knockouts: 0,
       between: false,
@@ -60,6 +66,9 @@ export class Arena {
     if (this.snapshot.phase !== "title") {
       return;
     }
+    // Always from a click (start, again): the browser lets us make noise now.
+    this.audio.unlock();
+    this.audio.playMusic(true);
     const waves = new Waves(
       this.game,
       () => {
@@ -67,9 +76,16 @@ export class Arena {
           // A new wave: and a fresh platform or two, if any got blown up.
           this.terrain.addPlatforms(3);
         }
+        if (waves.status.between && !this.snapshot.between) {
+          this.audio.play(sample(["yippie", "shareholder_value"]));
+        }
         this.set(waves.status);
       },
-      () => this.set({ phase: "over" })
+      () => {
+        this.audio.playMusic(false);
+        this.audio.play("gameover");
+        this.set({ phase: "over" });
+      }
     );
     this.waves = waves;
     this.set({ phase: "playing", ...waves.status });
@@ -79,11 +95,18 @@ export class Arena {
   togglePause(): void {
     if (this.snapshot.phase === "playing") {
       this.game.pause();
+      this.audio.hold(true);
       this.set({ phase: "paused" });
     } else if (this.snapshot.phase === "paused") {
       this.game.resume();
+      this.audio.hold(false);
       this.set({ phase: "playing" });
     }
+  }
+
+  toggleMute(): void {
+    this.audio.setMuted(!this.snapshot.muted);
+    this.set({ muted: !this.snapshot.muted });
   }
 
   /** Straight into another run, on a new map. */
@@ -95,6 +118,7 @@ export class Arena {
   /** End the run (if there is one) and back to the title, on a new map. */
   toTitle(): void {
     this.game.resume();
+    this.audio.playMusic(false);
     this.waves?.stop();
     this.waves = undefined;
     this.game.stopHogWars({ words: [] });
@@ -114,6 +138,7 @@ export class Arena {
 
   destroy(): void {
     this.waves?.stop();
+    this.audio.destroy();
     this.listeners.clear();
   }
 

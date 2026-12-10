@@ -186,8 +186,12 @@ It rains money. The hogs chase it with P2's path follower.
       with the page's moving platforms). Shots stop on them; a blast takes one out entirely.
 - **Tuning:** an idle player lasts about 20s of wave 1. Waves only grow in size; giants, skill
   and pickups could ramp too.
-- **Audio:** a small WebAudio player with assets compressed and loaded from `assetsUrl`. The
-  font is bundled, not loaded from Google.
+- [x] **Audio:** `the-game`'s sounds as mono MP3s (100KB together) under `assets/arena/`,
+      decoded into Web Audio buffers on the first click (start), with a little pitch wobble. They
+      play off game events (`jump`, `fire`, `explosion`, `pickup`, `damage`, `death`): yours at
+      full volume, everyone else's quieter. `timeattack.mp3` (950KB, streamed by an `<audio>`)
+      loops while you play; pause holds everything; game over cuts it for the sting. Mute with m
+      or the button. The font is the system monospace, so nothing loads from Google.
 - An e2e CSP route for the arena.
 
 ### P4: mods
@@ -234,5 +238,4 @@ restores 40 health. Health is 100.
 
 - the `ui/*` kit
 - the `shock` animation
-- sounds, compressed: pew, oof, hit, pain, explosion, weapon_switch, die, gameover, the catch
-  phrases, and `timeattack.mp3`
+- the catch phrases (the rest of the sounds and `timeattack.mp3` are in, see P3 Audio)

@@ -98,7 +98,8 @@ export class Pickup implements GameElement {
   }
 
   private sync(): void {
-    let surface = window.innerHeight;
+    let surface =
+      this.session.game.level?.groundY(this.x) ?? window.innerHeight;
     if (this.platform) {
       const { min, max } = this.platform.rigidBody.bounds;
       this.x = Math.min(

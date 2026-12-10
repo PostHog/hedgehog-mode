@@ -1,5 +1,6 @@
 import { ComponentType, useEffect, useRef, useState } from "react";
 import { HedgeHogMode, HedgehogModeConfig } from "./hedgehog-mode";
+import { HogWarsArena } from "./arena/HogWarsArena";
 import { HedgehogModeUI } from "./ui/GameUI";
 import { styles } from "./ui/styles";
 import { useTheme } from "./ui/hooks/useTheme";
@@ -87,6 +88,13 @@ export function HedgehogModeRenderer({
     return () => game?.destroy();
   }, [game]);
 
+  // The full-screen game, opened over the page (game.openArena()).
+  const [arenaOpen, setArenaOpen] = useState(false);
+  useEffect(
+    () => game?.events.on("arena", ({ open }) => setArenaOpen(open)),
+    [game]
+  );
+
   if (!ShadowDiv) return null;
 
   return (
@@ -105,6 +113,14 @@ export function HedgehogModeRenderer({
         }}
       />
       {game && <HedgehogModeUI game={game} />}
+      {game && arenaOpen && (
+        <HogWarsArena
+          // Playing as your hog, as it is right now.
+          config={{ ...config, state: game.stateManager?.getState() }}
+          theme={theme}
+          onExit={() => game.closeArena()}
+        />
+      )}
     </ShadowDiv>
   );
 }

@@ -8,7 +8,10 @@ import {
 import { ShovedElement } from "../items/ShovedElement";
 
 export class GlobalKeyboardListeners {
-  constructor(private game: HedgehogModeInterface) {
+  constructor(
+    private game: HedgehogModeInterface,
+    private signal?: AbortSignal
+  ) {
     this.setupKeyboardListeners();
   }
 
@@ -244,6 +247,10 @@ export class GlobalKeyboardListeners {
     ];
 
     const keyDownListener = (e: KeyboardEvent): void => {
+      // Paused under the full-screen game: what's typed there is for it.
+      if (this.game.isPaused) {
+        return;
+      }
       const key = normalizeEventKey(e);
       if (!key) {
         return;
@@ -264,7 +271,9 @@ export class GlobalKeyboardListeners {
       });
     };
 
-    window.addEventListener("keydown", keyDownListener);
+    window.addEventListener("keydown", keyDownListener, {
+      signal: this.signal,
+    });
 
     return () => {
       window.removeEventListener("keydown", keyDownListener);

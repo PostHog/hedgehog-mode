@@ -8,6 +8,31 @@ import type {
   HedgehogModeGameState,
 } from "./hedgehog-mode";
 
+const STORAGE_KEY = "@hedgehog-mode/state";
+
+function persistedState(
+  config: HedgehogModeConfig
+): HedgehogModeGameState | null {
+  // When the host owns persistence it also supplies the initial state via
+  // config.state; never fall back to the host page's localStorage.
+  if (config.onStateChange) {
+    return null;
+  }
+  try {
+    const state = localStorage.getItem(STORAGE_KEY);
+    return state ? JSON.parse(state) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The saved player hog (outfit and all), read only: the arena plays as it. */
+export function savedPlayer(
+  config: HedgehogModeConfig
+): HedgehogActorOptions | undefined {
+  return (config.state ?? persistedState(config))?.options;
+}
+
 /**
  * Responsible for storing the state of changes to the game, persisting to local storage and responding out
  */
@@ -19,10 +44,11 @@ export class GameStateManager {
     private game: HedgeHogMode,
     private config: HedgehogModeConfig
   ) {
-    this.state = this.config.state ??
-      this.getPersistedState() ?? {
-        hedgehogsById: {},
-      };
+    // No options yet: they're filled in just below.
+    this.state =
+      this.config.state ??
+      this.getPersistedState() ??
+      ({} as HedgehogModeGameState);
 
     if (!this.state.options) {
       this.state.options = {
@@ -88,24 +114,14 @@ export class GameStateManager {
       return;
     }
     try {
-      localStorage.setItem("@hedgehog-mode/state", JSON.stringify(this.state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
     } catch {
       // Storage unavailable (private mode, blocked, SSR) — degrade gracefully.
     }
   }
 
   private getPersistedState() {
-    // When the host owns persistence it also supplies the initial state via
-    // config.state; never fall back to the host page's localStorage.
-    if (this.config.onStateChange) {
-      return null;
-    }
-    try {
-      const state = localStorage.getItem("@hedgehog-mode/state");
-      return state ? JSON.parse(state) : null;
-    } catch {
-      return null;
-    }
+    return persistedState(this.config);
   }
 
   private upsertHedgehog(config: HedgehogActorOptions) {

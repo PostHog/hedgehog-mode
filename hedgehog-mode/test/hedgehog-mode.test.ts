@@ -110,6 +110,7 @@ describe("HedgeHogMode lifecycle", () => {
       runner: Runner.create(),
       clock: new GameClock(),
       removedElements: new WeakSet(),
+      listeners: new AbortController(),
     });
 
     game.destroy();

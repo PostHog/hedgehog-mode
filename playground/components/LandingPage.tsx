@@ -32,6 +32,7 @@ export type LandingActions = {
   spawnEachSkin: () => void;
   talk: () => void;
   hundy: () => void;
+  fullGame: () => void;
   toggleDebug: () => void;
 };
 
@@ -144,6 +145,9 @@ export function LandingPage({ actions }: { actions: LandingActions }) {
           >
             static rendering
           </Link>
+          <Link href="/game" className="text-gray-600 hover:text-gray-900">
+            game
+          </Link>
           <Quip
             label="pricing"
             quip="free. the hedgehog bills in pizza."
@@ -224,6 +228,13 @@ export function LandingPage({ actions }: { actions: LandingActions }) {
             onClick={actions.hundy}
           >
             hundy
+          </Button>
+          <Button
+            className={primary}
+            style={{ backgroundColor: "#c22324" }}
+            onClick={actions.fullGame}
+          >
+            full game
           </Button>
           <Button
             className={`${chip} px-4 py-2 text-sm font-medium`}

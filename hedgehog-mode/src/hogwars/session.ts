@@ -58,6 +58,8 @@ const COUNTDOWN_FROM = 3;
 const PICKUP_EVERY_MS = 3500;
 const MAX_PICKUPS = 5;
 const PIZZA_HEALS = 40;
+// Explosions blow a hole in the arena's ground this big, for their splash.
+const CRATER = 0.45;
 // Your knockouts (and yours getting knocked out) play in slow motion: this fraction of normal speed, for this
 // long in real time, easing back to full speed over the second half.
 const SLOWMO_SPEED = 0.25;
@@ -204,9 +206,13 @@ export class HogWars implements GameElement {
         { text: "hog wars.", style: { fontWeight: "bold", color: "red" } },
         "everyone vs everyone.",
         { text: "click", style: { fontWeight: "bold" } },
-        "to fire, grab stuff off the page. type",
-        { text: "hogwars", style: { color: "red" } },
-        "again to call a ceasefire",
+        ...(game.options.arena
+          ? ["to fire. esc to pause"]
+          : [
+              "to fire, grab stuff off the page. type",
+              { text: "hogwars", style: { color: "red" } },
+              "again to call a ceasefire",
+            ]),
       ],
       duration: 6000,
     });
@@ -367,6 +373,7 @@ export class HogWars implements GameElement {
       );
     }
 
+    this.game.level?.carve(at, radius * CRATER);
     FlameActor.fireBurst(this.game, at);
     blast(this, at, radius);
   }

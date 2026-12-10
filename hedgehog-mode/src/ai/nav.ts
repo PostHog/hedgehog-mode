@@ -67,6 +67,15 @@ const CLEARANCE = 10;
 const EDGE_MARGIN = 8;
 // Same height to within this, and a gap the hitbox spans: just walk across.
 const STEP = 2;
+// Ground to ground (the arena's hills), a step up to this high is walked up:
+// the level lifts hogs up stairs (Level.climb). Platforms are one-way, so a
+// hog walks through the side of one, not up it.
+export const CLIMB = 12;
+
+/** How much higher `b` can be than `a` and still be walked onto. */
+function stepBetween(a: Surface, b: Surface): number {
+  return a.solid && b.solid ? CLIMB : STEP;
+}
 // Leave some of the theoretical reach unused: the follower isn't perfect.
 const REACH_SLACK = 0.85;
 // Dropping through a platform, a hog falls its own height plus this (the
@@ -234,14 +243,15 @@ function bestMoves(
 
   // Walk: level, and the gap is narrower than half the hitbox.
   const gap = Math.max(b.left - a.right, a.left - b.right);
-  if (Math.abs(rise) <= STEP && gap <= half) {
+  const step = stepBetween(a, b);
+  if (Math.abs(rise) <= step && gap <= half) {
     const takeoff = b.left >= a.right ? a.right : a.left;
     const land = clamp(takeoff, ...standRange(b));
     move("walk", takeoff, land, Math.abs(land - takeoff) / motion.speed);
     return best ? [best] : [];
   }
 
-  if (rise > STEP) {
+  if (rise > step) {
     // Up: jump through `b` from below (or beside) and come down on it. Set off
     // from the point of `a` nearest `b`.
     const target = standRange(b);
@@ -275,7 +285,7 @@ function bestMoves(
       const blocked = byHeight.some(
         (c) =>
           c !== a &&
-          c.y <= a.y + STEP &&
+          c.y <= a.y + stepBetween(a, c) &&
           c.y >= a.y - motion.height &&
           (side < 0
             ? c.right > edge - motion.width && c.left < edge
@@ -285,7 +295,7 @@ function bestMoves(
       const land = clearLanding(a.y, edge + side * clear, target);
       if (
         !blocked &&
-        rise < -STEP &&
+        rise < -step &&
         fall !== null &&
         land !== null &&
         Math.abs(land - edge) <= motion.speed * fall * REACH_SLACK + half
@@ -343,7 +353,11 @@ function trimEnds(surfaces: Surface[], motion: Motion): Surface[] {
   return surfaces.flatMap((a) => {
     let { left, right } = a;
     for (const c of surfaces) {
-      if (c === a || c.y <= a.y - motion.height || c.y >= a.y - STEP) {
+      if (
+        c === a ||
+        c.y <= a.y - motion.height ||
+        c.y >= a.y - stepBetween(a, c)
+      ) {
         continue;
       }
       // ponytail: ends only. One low over the middle would split `a` in two.

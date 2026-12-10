@@ -71,6 +71,24 @@ export type HedgehogModeConfig = {
   // origins and syncs across windows, sessions and even devices.
   onStateChange?: (state: HedgehogModeGameState) => void;
   onQuit?: (game: HedgehogModeInterface) => void;
+  /**
+   * The full-screen game (see `HogWarsArena`, which sets it): no page
+   * platforms, ground, friends or cheats, and the canvas always takes the
+   * mouse. The arena brings its own ground.
+   */
+  arena?: boolean;
+};
+
+/** The ground in the full-screen game: hills you can blow holes in. */
+export type Level = {
+  /** Top of the ground at `x`. */
+  groundY: (x: number) => number;
+  /** How far along from→to (0 to 1) the line first goes into the ground, or null. */
+  hit: (from: Matter.Vector, to: Matter.Vector) => number | null;
+  /** A crater: the ground inside the circle goes. */
+  carve: (at: Matter.Vector, radius: number) => void;
+  /** A hog walking into a low step goes up it, like stairs. */
+  climb: (body: Matter.Body, direction: number) => void;
 };
 
 export type HedgehogModeInterface = {
@@ -113,6 +131,13 @@ export type HedgehogModeInterface = {
   startHundy: () => void;
   gameUI?: GameUI;
   stateManager?: GameStateManager;
+  /** Stopped (under the full-screen game): no physics, timers or input. */
+  isPaused: boolean;
+  /** The arena's ground, in the full-screen game. */
+  level?: Level;
+  /** Open the full-screen game over the page. This one pauses until it closes. */
+  openArena: () => void;
+  closeArena: () => void;
   destroy: () => void;
 };
 

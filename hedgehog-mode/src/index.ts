@@ -3,6 +3,8 @@ export {
   HedgehogModeRendererContent,
 } from "./HedgehogModeRenderer";
 export { HedgeHogMode } from "./hedgehog-mode";
+export { HogWarsArena } from "./arena/HogWarsArena";
+export type { HogWarsArenaProps } from "./arena/HogWarsArena";
 export * from "./types";
 export type { GameEvents, HogWarsStatus } from "./misc/events";
 export type { HogWarsDifficulty } from "./hogwars/difficulty";

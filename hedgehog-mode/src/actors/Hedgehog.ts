@@ -731,6 +731,9 @@ export class HedgehogActor extends Actor {
         x: xForce,
         y: this.rigidBody!.velocity.y,
       });
+      if (this.game.level && this.getGround()) {
+        this.game.level.climb(this.rigidBody!, Math.sign(xForce));
+      }
     }
 
     // While swinging he's physics-driven, so face the way he's moving — but

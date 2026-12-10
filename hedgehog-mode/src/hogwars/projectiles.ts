@@ -103,13 +103,18 @@ export class Shot implements Projectile {
         hitHog = hog;
       }
     }
+    // The ground: the arena's hills (cover, and they crater), or the bottom
+    // of the page.
+    const level = this.session.game.level;
     const floor = window.innerHeight;
-    if (to.y >= floor && from.y < floor) {
-      const t = (floor - from.y) / (to.y - from.y);
-      if (t < hitAt) {
-        hitAt = t;
-        hitHog = undefined;
-      }
+    const ground = level
+      ? level.hit(from, to)
+      : to.y >= floor && from.y < floor
+        ? (floor - from.y) / (to.y - from.y)
+        : null;
+    if (ground !== null && ground < hitAt) {
+      hitAt = ground;
+      hitHog = undefined;
     }
     // Rockets also burst on the page's platforms. Bullets fly past them: they
     // are page furniture, not cover.

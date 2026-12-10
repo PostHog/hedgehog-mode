@@ -117,7 +117,9 @@ function Scoreboard({
           )
         )}
       </div>
-      <Button onClick={() => game.stopHogWars()}>Ceasefire</Button>
+      <Button onClick={() => game.stopHogWars()}>
+        {game.options.arena ? "Quit" : "Ceasefire"}
+      </Button>
     </div>
   );
 }

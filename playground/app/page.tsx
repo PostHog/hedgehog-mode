@@ -10,6 +10,7 @@ import {
 import { LandingPage } from "../components/LandingPage";
 import { sample, uniqueId } from "lodash";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 // Some of every spawn come in giant (and rampage, like `giant`), some tiny.
 const GIANT_CHANCE = 0.1;
@@ -25,6 +26,7 @@ const randomSize = (hog: HedgehogActor) => {
 
 export default function Home() {
   const [game, setGame] = useState<HedgeHogMode | null>(null);
+  const router = useRouter();
   // Unmounting the renderer destroys its game; remounting boots a fresh one.
   const [running, setRunning] = useState(true);
   const [hogWars, setHogWars] = useState(false);
@@ -85,6 +87,8 @@ export default function Home() {
           spawnEachSkin,
           talk: () => sample(game?.getAllHedgehogs())?.interface.onClick(),
           hundy: () => game?.startHundy(),
+          // Over this page if the hog's running, else on its own page.
+          fullGame: () => (game ? game.openArena() : router.push("/game")),
           toggleDebug: () => game?.setDebugging(!game.isDebugging),
         }}
       />

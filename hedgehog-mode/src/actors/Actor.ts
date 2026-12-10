@@ -52,7 +52,7 @@ export class Actor implements GameElement {
   forceAngle = 0;
 
   constructor(
-    protected game: HedgehogModeInterface,
+    readonly game: HedgehogModeInterface,
     private rigidBodyOptions: Matter.IBodyDefinition = {}
   ) {}
 
@@ -355,17 +355,18 @@ export class Actor implements GameElement {
 
   /** Resting on `element`: touching it, and it's below. One of maybe several. */
   isOn(element: GameElement): boolean {
-    return (
-      this.connectedElements.includes(element) &&
-      element.rigidBody!.position.y >= this.rigidBody!.position.y
-    );
+    return this.connectedElements.includes(element) && this.isBelow(element);
+  }
+
+  // Its top is below our middle. Not its middle: a hillside (a tall body) or
+  // another hog beside us has its middle level with or below ours, and
+  // pressing against one isn't standing on it.
+  private isBelow(element: GameElement): boolean {
+    return element.rigidBody!.bounds.min.y >= this.rigidBody!.position.y;
   }
 
   getGround(): GameElement | undefined {
-    const ground = this.connectedElements.find((el) => {
-      // Considered ground if it is below us
-      return el.rigidBody!.position.y >= this.rigidBody!.position.y;
-    });
+    const ground = this.connectedElements.find((el) => this.isBelow(el));
 
     // Slight optimization: If we find ground then lets move it to the front of the array
     if (ground) {

@@ -22,6 +22,8 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
   // One per actor: a new one from the same hog replaces its last.
   const [flashes, setFlashes] = useState<GameUIFlashProps[]>([]);
   const hogwars = useHogWars(game);
+  // The "Hog wars" button opens a choice: fight here, or the full game.
+  const [warMenu, setWarMenu] = useState(false);
 
   const uiRef = useRef<GameUI>({
     show: (ui) => {
@@ -240,14 +242,38 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
                 Quit
               </Button>
             )}
-            <Button
-              onClick={() => {
-                void game.toggleHogWars();
-                onClose?.();
-              }}
-            >
-              {hogwars ? "Ceasefire" : "Hog wars"}
-            </Button>
+            {game.options.arena ? null : hogwars ? (
+              <Button
+                onClick={() => {
+                  game.stopHogWars();
+                  onClose?.();
+                }}
+              >
+                Ceasefire
+              </Button>
+            ) : warMenu ? (
+              <>
+                <Button
+                  onClick={() => {
+                    setWarMenu(false);
+                    void game.startHogWars();
+                    onClose?.();
+                  }}
+                >
+                  On this page
+                </Button>
+                <Button
+                  onClick={() => {
+                    setWarMenu(false);
+                    game.openArena();
+                  }}
+                >
+                  Full game
+                </Button>
+              </>
+            ) : (
+              <Button onClick={() => setWarMenu(true)}>Hog wars</Button>
+            )}
           </div>
           <Button
             onClick={() => {

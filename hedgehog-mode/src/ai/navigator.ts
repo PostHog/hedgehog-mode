@@ -115,11 +115,12 @@ export class Navigator {
           y: body.bounds.min.y,
         });
       } else if (body?.label === "Ground") {
-        // The ground is wider than the screen, but hogs wrap at its edges.
+        // The page's ground is wider than the screen, but hogs wrap at its
+        // edges. The arena's hills are lots of these, side by side.
         surfaces.push({
           id: idOf(element),
-          left: 0,
-          right: window.innerWidth,
+          left: Math.max(0, body.bounds.min.x),
+          right: Math.min(window.innerWidth, body.bounds.max.x),
           y: body.bounds.min.y,
           solid: true,
         });

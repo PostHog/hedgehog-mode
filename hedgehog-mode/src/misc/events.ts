@@ -8,6 +8,8 @@ export type GameEvents = {
   death: { victim: HedgehogActor; killer?: HedgehogActor };
   /** Hog Wars started, moved on a phase, or stopped. */
   hogwars: HogWarsStatus;
+  /** The full-screen game opened over the page (this game pauses), or closed. */
+  arena: { open: boolean };
 };
 
 /**

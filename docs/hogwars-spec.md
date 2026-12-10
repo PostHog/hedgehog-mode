@@ -160,12 +160,23 @@ It rains money. The hogs chase it with P2's path follower.
 
 ### P3: the arena (full-screen game)
 
-- A lazy arena entry point.
-- **Terrain:** a seeded heightfield, collision built from segment bodies, and craters erased
-  into a `RenderTexture` with only the touched segments rebuilt.
+- [x] **Entry points:** `HogWarsArena`, a lazy chunk, is the whole game. Render it on a page of
+      its own (the playground's `/game`), or open it over the page from the overlay (the dialog's
+      Hog wars → Full game, or `game.openArena()`). Over a page it fades in and the page's game
+      pauses underneath (no physics, timers or input), so only one game runs at a time. "Back to
+      the page" fades it out and the page's game carries on.
+- [x] **Terrain:** a seeded heightfield in 6px columns whose tops step in 6px, drawn as
+      `the-game`'s grass and soil layers. Every bit of it is flat, so the nav graph works on it
+      unchanged: hogs walk up steps of 12px or less (`Level.climb`) and jump the rest. One static
+      body per flat run. Explosions dig craters (showing the layers they cut) and only the runs
+      that changed are rebuilt. Bullets and rockets hit the ground; grenades bounce off it.
+- [x] **Title and pause screens:** `the-game`'s logo, sky and clouds (shrunk to their real pixel
+      size: 13KB, from 1.7MB), beige pixel panels. Start, a new map, esc to pause, quit to the
+      title for a fresh map.
 - **Floating platforms** move on the clock and carry whatever is riding them.
 - **Waves** with a clean reset.
-- **Screens:** start, pause and game over, using `the-game`'s pixel UI art.
+- **Game over** (with the waves), using `the-game`'s GAME OVER art, and a HUD in the arena's
+  style.
 - **Audio:** a small WebAudio player with assets compressed and loaded from `assetsUrl`. The
   font is bundled, not loaded from Google.
 - An e2e CSP route for the arena.

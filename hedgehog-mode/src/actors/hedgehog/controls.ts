@@ -147,7 +147,7 @@ export class HedgehogActorControls {
     };
 
     const keyDownListener = (e: KeyboardEvent): void => {
-      if (!this.actor.options.controls_enabled) {
+      if (!this.actor.options.controls_enabled || this.actor.game.isPaused) {
         return;
       }
 

@@ -222,21 +222,30 @@ from scratch:
 
 1. Branch a copy of their branch.
 2. Rework that copy to run on our system (the mod API, on top of the P3 branch).
-3. Open a PR from the rework into their branch, so the changes land in their PR first.
-4. Their PR then retargets our P3 branch instead of `the-game`.
+3. Push the rework straight onto their branch (maintainers can push to a PR's branch), so the
+   changes land in their PR. No PR into their branch.
+4. Their PR then retargets `main` instead of `the-game`.
 
 That keeps their PR, and their name on it, as where Monsoon arrives.
 
 ## Release
 
-P2, P3 and P4 are what ships. Each is a branch on the one before:
+P2 doesn't ship on its own: P3 is built on it, so one PR into `main` carries P0 to P3 and the side
+quests. In order:
 
-1. `benjackwhite/hogwars-v2` (P0 to P2, and the side quests) into `main`.
-2. `benjackwhite/hogwars-arena` (P3) into `main` after it.
-3. The rework of #69 (P4) into their branch; their PR then targets the P3 branch (or `main`, once
-   P3 is in), with the conflicts already sorted.
+1. **P3 into `main`.** A draft PR from `benjackwhite/hogwars-arena`, then merge it. Then point the
+   HostHog project (`hedgehog-mode.hosthog.dev`, which tracks the P3 branch until then) at `main`.
+2. **P4 into the contributor's branch, directly.** Bring `benjackwhite/monsoon-mod` (the rework of
+   #69) up to date with `main`, then push it straight onto their PR branch
+   (`tanmaysahare:monsoon-mod`), not through a PR. PostHog/hedgehog-mode only takes signed
+   commits, and their two aren't, so either squash-merge #69 or rewrite those commits as signed
+   on their branch first. Then #69 retargets `main` and merges.
+3. **Roll it out,** in follow-up PRs: release the new `@posthog/hedgehog-mode`, then bump it in
+   PostHog and posthog.com. Last of all, posthog.com's "sparks joy" iframes move from Vercel to
+   HostHog (`/` for hedgehog mode, `/game/` for Hog Wars, and both in its `frame-src`), and only
+   then are the Vercel projects (`hogwars`, `hedgehog-mode`) turned off.
 
-Then release. Everything below is follow-up.
+Everything below is follow-up.
 
 ## Roadmap (P5+, after the release)
 

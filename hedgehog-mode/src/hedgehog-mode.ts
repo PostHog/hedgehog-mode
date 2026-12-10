@@ -29,7 +29,7 @@ import {
   HedgehogActorAccessoryOption,
   HedgehogActorColorOption,
   HedgehogActorOptions,
-} from "./actors/hedgehog/config";
+} from "./config";
 import { GameStateManager } from "./state";
 import { uniqueId } from "./misc/utils";
 import { HedgehogGhostActor } from "./actors/Ghost";
@@ -64,7 +64,7 @@ export type {
   HedgehogActorAccessoryInfo,
   HedgehogActorAccessory,
   HedgehogActorWornAccessory,
-} from "./actors/hedgehog/config";
+} from "./config";
 export {
   HedgehogActorColorOptions,
   getRandomAccessoryCombo,
@@ -76,7 +76,7 @@ export {
   HedgehogActorFlags,
   searchFlags,
   HedgehogActorAccessories,
-} from "./actors/hedgehog/config";
+} from "./config";
 
 export type * from "./types";
 

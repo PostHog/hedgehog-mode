@@ -1,8 +1,8 @@
 import type { HedgehogModeInterface } from "../../types";
 import type { HedgehogActor } from "../Hedgehog";
 import { CatherineWheelAbility, type HedgehogAbility } from "./abilities";
-import type { HedgehogActorAccessoryOption } from "./config";
-import { wornAccessories } from "./config";
+import type { HedgehogActorAccessoryOption } from "../../config";
+import { wornAccessories } from "../../config";
 
 /**
  * The accessories that do something. Lives here rather than in config.ts's

@@ -47,6 +47,12 @@ export type Move = {
   land: number;
   /** Steps in the air (or crossing), plus a penalty so plain routes win. */
   cost: number;
+  /**
+   * How far the whole move can shift (takeoff and landing together) and still
+   * work, as [most left, most right]. Each hog picks its own spot in it (see
+   * PathFollower), or a crowd going the same way stacks up in one column.
+   */
+  slide?: [number, number];
 };
 
 export type NavGraph = {
@@ -200,15 +206,7 @@ function bestMoves(
     preferred: number,
     [min, max]: [number, number]
   ): number | null => {
-    const covers: [number, number][] = [];
-    for (const c of byHeight) {
-      if (c.y >= b.y) {
-        break;
-      }
-      if (c !== a && c.y > top && c.right + half > min && c.left - half < max) {
-        covers.push([c.left - half, c.right + half]);
-      }
-    }
+    const covers = coversOver(top, [min, max]);
     const clear = (x: number) =>
       x >= min && x <= max && covers.every(([l, r]) => x <= l || x >= r);
     const options = [clamp(preferred, min, max), min, max];
@@ -224,6 +222,46 @@ function bestMoves(
     }
     return best;
   };
+  /** Where in `target` something over `b` catches a hog coming down from `top`. */
+  function coversOver(top: number, [min, max]: [number, number]) {
+    const covers: [number, number][] = [];
+    for (const c of byHeight) {
+      if (c.y >= b.y) {
+        break;
+      }
+      if (c !== a && c.y > top && c.right + half > min && c.left - half < max) {
+        covers.push([c.left - half, c.right + half]);
+      }
+    }
+    return covers;
+  }
+
+  /**
+   * Move.slide: the takeoff stays on `a`, the landing stays in `target` and
+   * clear of whatever's over it (anywhere clearLanding would have taken).
+   */
+  const slideOf = (
+    top: number,
+    takeoff: number,
+    land: number,
+    target: [number, number]
+  ): [number, number] | undefined => {
+    let [lo, hi] = target;
+    for (const [l, r] of coversOver(top, target)) {
+      if (land >= r) {
+        lo = Math.max(lo, r + 1);
+      } else {
+        hi = Math.min(hi, l - 1);
+      }
+    }
+    const [aMin, aMax] = standRange(a);
+    const slide: [number, number] = [
+      Math.max(aMin - takeoff, lo - land),
+      Math.min(aMax - takeoff, hi - land),
+    ];
+    return slide[1] - slide[0] > 1 ? slide : undefined;
+  };
+
   // `as`, so TS doesn't narrow them to null: `move()` assigns them.
   let best = null as Move | null;
   let through = null as Move | null;
@@ -231,13 +269,15 @@ function bestMoves(
     kind: MoveKind,
     takeoff: number,
     land: number,
-    steps: number
+    steps: number,
+    slide?: [number, number]
   ) => {
     const cost = steps + PENALTY[kind];
+    const found = { from: a.id, to: b.id, kind, takeoff, land, cost, slide };
     if (kind === "through") {
-      through = { from: a.id, to: b.id, kind, takeoff, land, cost };
+      through = found;
     } else if (!best || cost < best.cost) {
-      best = { from: a.id, to: b.id, kind, takeoff, land, cost };
+      best = found;
     }
   };
 
@@ -254,8 +294,9 @@ function bestMoves(
   if (rise > step) {
     // Up: jump through `b` from below (or beside) and come down on it. Set off
     // from the point of `a` nearest `b`.
+    // Anywhere under it does, so these slide.
     const target = standRange(b);
-    jumps(nearestTakeoff(a, target), target);
+    jumps(nearestTakeoff(a, target), target, true);
   } else {
     // Level or down: off one end of `a`, landing clear of it (or the hog
     // just comes back down on `a`). Walk off, or jump off for more reach.
@@ -318,12 +359,18 @@ function bestMoves(
         land !== null &&
         Math.abs(land - takeoff) <= motion.speed * fall * REACH_SLACK
       ) {
-        move("through", takeoff, land, fall);
+        move(
+          "through",
+          takeoff,
+          land,
+          fall,
+          slideOf(a.y + passed, takeoff, land, target)
+        );
       }
     }
   }
 
-  function jumps(takeoff: number, target: [number, number]) {
+  function jumps(takeoff: number, target: [number, number], slides = false) {
     for (const [kind, path] of [
       ["jump", arcs.jump],
       ["double", arcs.double],
@@ -335,7 +382,14 @@ function bestMoves(
         land !== null &&
         Math.abs(land - takeoff) <= motion.speed * steps * REACH_SLACK
       ) {
-        move(kind, takeoff, land, steps);
+        const top = a.y - path.peak;
+        move(
+          kind,
+          takeoff,
+          land,
+          steps,
+          slides ? slideOf(top, takeoff, land, target) : undefined
+        );
       }
     }
   }

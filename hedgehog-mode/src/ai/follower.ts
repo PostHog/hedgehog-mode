@@ -58,6 +58,9 @@ export class PathFollower {
   // Steps left of backing off after getting stuck (see checkStuck).
   private backingOff = 0;
 
+  /** Where in each move's slide this hog takes it: 0 the left end, 1 the right. */
+  constructor(private lane = Math.random()) {}
+
   /** Head for the surface under `point` (a pickup, another hog's feet...). */
   goTo(graph: NavGraph, mover: Mover, point: { x: number; y: number }): void {
     const surface = surfaceBelow(graph, point.x, point.y - ARRIVED);
@@ -197,11 +200,20 @@ export class PathFollower {
     }
     this.jumpsThisMove = 0;
     const path = findPath(graph, { surface: on.id, x: mover.x }, goal);
-    this.path = path ?? [];
+    this.path = path?.map((move) => this.inLane(move)) ?? [];
     this.status = path ? "moving" : "unreachable";
     if (!path) {
       mover.steer(0);
     }
+  }
+
+  private inLane(move: Move): Move {
+    if (!move.slide) {
+      return move;
+    }
+    const [lo, hi] = move.slide;
+    const by = lo + (hi - lo) * this.lane;
+    return { ...move, takeoff: move.takeoff + by, land: move.land + by };
   }
 
   private steerFor(mover: Mover, x: number): void {

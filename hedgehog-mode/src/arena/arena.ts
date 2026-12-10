@@ -22,6 +22,10 @@ export type ArenaSnapshot = WaveStatus & {
 };
 
 const newSeed = () => Math.floor(Math.random() * 100000);
+// Floating platforms, where they fit (fewer on a small screen).
+const PLATFORMS = 6;
+// A window being dragged bigger fires resize all the way: rebuild once it stops.
+const RESIZE_SETTLE_MS = 150;
 
 export class Arena {
   private terrain: Terrain;
@@ -30,6 +34,7 @@ export class Arena {
   private snapshot: ArenaSnapshot;
   private listeners = new Set<() => void>();
   private audio: ArenaAudio;
+  private resizing?: ReturnType<typeof setTimeout>;
 
   constructor(private game: HedgeHogMode) {
     this.audio = new ArenaAudio(game, `${game.options.assetsUrl}/arena`);
@@ -44,6 +49,7 @@ export class Arena {
       ai_enabled: false,
     });
     this.dropPlayerIn();
+    window.addEventListener("resize", this.onResize);
     this.snapshot = {
       phase: "title",
       seed: this.terrain.seed,
@@ -66,15 +72,12 @@ export class Arena {
     if (this.snapshot.phase !== "title") {
       return;
     }
-    // Always from a click (start, again): the browser lets us make noise now.
-    this.audio.unlock();
-    this.audio.playMusic(true);
     const waves = new Waves(
       this.game,
       () => {
         if (waves.status.wave !== this.snapshot.wave) {
-          // A new wave: and a fresh platform or two, if any got blown up.
-          this.terrain.addPlatforms(3);
+          // A new wave: and fresh platforms, for any that got blown up.
+          this.terrain.addPlatforms(PLATFORMS);
         }
         if (waves.status.between && !this.snapshot.between) {
           this.audio.play(sample(["yippie", "shareholder_value"]));
@@ -82,8 +85,7 @@ export class Arena {
         this.set(waves.status);
       },
       () => {
-        this.audio.playMusic(false);
-        this.audio.play("gameover");
+        this.audio.sting();
         this.set({ phase: "over" });
       }
     );
@@ -118,7 +120,7 @@ export class Arena {
   /** End the run (if there is one) and back to the title, on a new map. */
   toTitle(): void {
     this.game.resume();
-    this.audio.playMusic(false);
+    this.audio.hold(false);
     this.waves?.stop();
     this.waves = undefined;
     this.game.stopHogWars({ words: [] });
@@ -136,7 +138,14 @@ export class Arena {
     }
   }
 
+  /** Fading out, back to the page: the music goes with it. */
+  fadeOut(): void {
+    this.audio.fadeMusic(0, 400);
+  }
+
   destroy(): void {
+    window.removeEventListener("resize", this.onResize);
+    clearTimeout(this.resizing);
     this.waves?.stop();
     this.audio.destroy();
     this.listeners.clear();
@@ -144,10 +153,34 @@ export class Arena {
 
   private buildTerrain(seed: number): Terrain {
     const terrain = new Terrain(this.game, seed);
-    terrain.addPlatforms(2);
+    terrain.addPlatforms(PLATFORMS);
     this.game.level = terrain;
     return terrain;
   }
+
+  /**
+   * The same map, made to fit the new size. ponytail: craters and platforms
+   * don't survive it (the hills are rebuilt from the seed); keep them if
+   * resizing mid-fight turns out to matter.
+   */
+  private onResize = (): void => {
+    clearTimeout(this.resizing);
+    this.resizing = setTimeout(() => {
+      this.terrain.destroy();
+      this.terrain = this.buildTerrain(this.terrain.seed);
+      // Everyone back inside the walls, and on top of the ground.
+      const width = window.innerWidth;
+      for (const hog of this.game.getAllHedgehogs()) {
+        const { position, bounds } = hog.rigidBody!;
+        const x = Math.min(width - 20, Math.max(20, position.x));
+        const feet = bounds.max.y - position.y;
+        hog.setPosition({
+          x,
+          y: Math.min(position.y, this.terrain.groundY(x) - feet - 1),
+        });
+      }
+    }, RESIZE_SETTLE_MS);
+  };
 
   private dropPlayerIn(): void {
     this.player.setPosition({ x: window.innerWidth / 2, y: 60 });

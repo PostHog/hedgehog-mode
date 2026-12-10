@@ -105,20 +105,63 @@ export const arenaStyles = `
     margin: 0 0 12px;
   }
 
+  .ArenaPanel--wide {
+    max-width: min(780px, 94vw);
+  }
+
+  /* Each group as wide as its widest row; they wrap on a narrow screen. */
   .ArenaControls {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 4px 16px;
-    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin-top: 14px;
   }
 
-  .ArenaControls dt {
+  .ArenaControls h3 {
+    margin: 0 0 6px;
+    font-size: 14px;
+    text-transform: uppercase;
+  }
+
+  .ArenaControl {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 4px;
+    white-space: nowrap;
+  }
+
+  .ArenaKeys {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
     font-weight: bold;
-    text-align: right;
   }
 
-  .ArenaControls dd {
-    margin: 0;
+  /* 20px icons, at 2x: pixel art only scales by whole numbers. */
+  .ArenaKeys img {
+    height: 40px;
+    image-rendering: pixelated;
+  }
+
+  /* A key without an icon, drawn like the icons (the orange ones). */
+  .ArenaKeys kbd {
+    box-sizing: border-box;
+    height: 40px;
+    min-width: 40px;
+    padding: 0 8px 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font: bold 14px monospace;
+    text-transform: uppercase;
+    color: #fff;
+    background: #f4803f;
+    border: 2px solid #000;
+    border-radius: 4px;
+    box-shadow: inset 0 -10px 0 #b9531a;
   }
 
   .ArenaButtons {
@@ -238,6 +281,23 @@ export const arenaStyles = `
     z-index: 2147483002;
     display: flex;
     gap: 8px;
+  }
+
+  .ArenaIconButton {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  .ArenaIconButton img {
+    display: block;
+    height: 40px;
+    image-rendering: pixelated;
+  }
+
+  .ArenaIconButton:active {
+    transform: translateY(2px);
   }
 
   @media (prefers-reduced-motion: reduce) {

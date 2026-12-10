@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { HedgeHogMode } from "../hedgehog-mode";
 import { HedgehogModeRendererContent } from "../HedgehogModeRenderer";
 import type { HedgehogModeConfig } from "../types";
@@ -36,6 +42,48 @@ const EPITAPHS: [string, ...string[]] = [
   "the hogs have formed a union. against you.",
 ];
 const noSubscribe = () => () => {};
+
+// the-game's key icons (assets/arena/keys). Any other key is drawn as a cap.
+const KEY_ICONS = new Set([
+  "left",
+  "right",
+  "up",
+  "down",
+  "a",
+  "d",
+  "w",
+  "s",
+  "shift",
+  "alt",
+  "escape",
+  "pointer",
+]);
+const CONTROLS: { title: string; rows: [keys: string[], label: string][] }[] = [
+  {
+    title: "move",
+    rows: [
+      [["left", "a"], "walk left"],
+      [["right", "d"], "walk right"],
+      [["up", "w", "space"], "jump (twice!)"],
+      [["down", "s"], "drop down"],
+    ],
+  },
+  {
+    title: "hold",
+    rows: [
+      [["shift"], "run"],
+      [["alt"], "moonwalk"],
+    ],
+  },
+  {
+    title: "do",
+    rows: [
+      [["pointer"], "click to fire at it"],
+      [["escape"], "pause"],
+      [["m"], "mute"],
+    ],
+  },
+];
 
 /** The lazy chunk's half of HogWarsArena. */
 export default function ArenaView({
@@ -91,6 +139,7 @@ export default function ArenaView({
   const leave = onExit
     ? () => {
         setLeaving(true);
+        arena?.fadeOut();
         setTimeout(onExit, LEAVE_MS);
       }
     : undefined;
@@ -170,13 +219,17 @@ export default function ArenaView({
         )}
         {arena && (
           <div className="ArenaCorner">
-            <ArenaButton quiet onClick={() => arena.toggleMute()}>
-              {snapshot.muted ? "unmute" : "mute"}
-            </ArenaButton>
+            <IconButton
+              src={`${assets}/keys/${snapshot.muted ? "mute" : "sound"}.png`}
+              label={snapshot.muted ? "unmute" : "mute"}
+              onClick={() => arena.toggleMute()}
+            />
             {snapshot.phase === "playing" && (
-              <ArenaButton quiet onClick={() => arena.togglePause()}>
-                pause
-              </ArenaButton>
+              <IconButton
+                src={`${assets}/keys/pause.png`}
+                label="pause"
+                onClick={() => arena.togglePause()}
+              />
             )}
           </div>
         )}
@@ -201,26 +254,36 @@ function TitleScreen({
   return (
     <div className="ArenaScreen">
       <img className="ArenaLogo" src={`${assets}/logo.png`} alt="Hog Wars" />
-      <div className="ArenaPanel">
+      <div className="ArenaPanel ArenaPanel--wide">
         <p>
           the game where knocking out hedgehogs is legal and, frankly,
           encouraged. they come in waves, and they're all here for you. grab
           weapons, blow holes in the scenery, last as long as you can.
         </p>
-        <dl className="ArenaControls">
-          <dt>a d / ← →</dt>
-          <dd>walk</dd>
-          <dt>w / space</dt>
-          <dd>jump. twice for a double</dd>
-          <dt>s / ↓</dt>
-          <dd>drop down</dd>
-          <dt>click</dt>
-          <dd>fire at the mouse</dd>
-          <dt>esc</dt>
-          <dd>pause</dd>
-          <dt>m</dt>
-          <dd>mute</dd>
-        </dl>
+        <div className="ArenaControls">
+          {CONTROLS.map(({ title, rows }) => (
+            <div key={title}>
+              <h3>{title}</h3>
+              {rows.map(([keys, label]) => (
+                <div key={label} className="ArenaControl">
+                  <span className="ArenaKeys">
+                    {keys.map((key, i) => (
+                      <Fragment key={key}>
+                        {i > 0 && "/"}
+                        {KEY_ICONS.has(key) ? (
+                          <img src={`${assets}/keys/${key}.png`} alt={key} />
+                        ) : (
+                          <kbd>{key}</kbd>
+                        )}
+                      </Fragment>
+                    ))}
+                  </span>
+                  {label}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
       <div className="ArenaButtons">
         <ArenaButton onClick={onStart}>start</ArenaButton>
@@ -255,6 +318,28 @@ function ArenaButton({
       onMouseDown={(e) => e.preventDefault()}
     >
       {children}
+    </button>
+  );
+}
+
+function IconButton({
+  src,
+  label,
+  onClick,
+}: {
+  src: string;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className="ArenaIconButton"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <img src={src} alt="" />
     </button>
   );
 }

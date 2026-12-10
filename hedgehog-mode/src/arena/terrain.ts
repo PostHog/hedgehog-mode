@@ -4,7 +4,7 @@ import { CLIMB } from "../ai/nav";
 import { hitbox } from "../ai/navigator";
 import { COLLISIONS } from "../misc/collisions";
 import type { GameElement, HedgehogModeInterface, Level } from "../types";
-import { FloatingPlatform } from "./platforms";
+import { FloatingPlatform, Path } from "./platforms";
 
 /**
  * The arena's ground: rolling hills from a seed, in 6px columns whose tops
@@ -23,10 +23,12 @@ const DEPTH = 80;
 const WALL = 200;
 const GRASS = 10;
 // Floating platforms: never higher than this, and at least this far above
-// the ground (room to walk under), and this far apart.
+// the ground (room to walk under). Where two could meet, at least this far
+// apart side to side, and this far up and down (room to stand between).
 const PLATFORM_CEILING = 90;
 const PLATFORM_CLEARANCE = 90;
 const PLATFORM_GAP = 40;
+const PLATFORM_HEADROOM = 70;
 
 // From the-game's palette.
 const GRASS_COLOURS = [0x6f8d4f, 0x4e7227, 0x326a1f];
@@ -227,38 +229,63 @@ export class Terrain implements Level {
 
   /** Bring the floating platforms up to `count`, where there's room. */
   addPlatforms(count: number): void {
-    for (let tries = 0; this.platforms.size < count && tries < 30; tries++) {
-      const width = (24 + Math.floor(Math.random() * 16)) * COLUMN;
-      const x = snap(Math.random() * (this.width - width));
-      const crowded = [...this.platforms].some(
-        ({ bob }) =>
-          bob.x < x + width + PLATFORM_GAP &&
-          x < bob.x + bob.width + PLATFORM_GAP
-      );
-      let ground = this.height;
-      for (let at = x; at <= x + width; at += COLUMN) {
-        ground = Math.min(ground, this.groundY(at));
+    for (let tries = 0; this.platforms.size < count && tries < 80; tries++) {
+      const path = this.randomPath();
+      if (path) {
+        const platform = new FloatingPlatform(this.game, path, Math.random);
+        this.game.elements.push(platform);
+        this.platforms.add(platform);
       }
-      const high = PLATFORM_CEILING + Math.random() * 60;
-      const low = ground - PLATFORM_CLEARANCE;
-      if (crowded || low - high < 60) {
-        continue;
-      }
-      const platform = new FloatingPlatform(
-        this.game,
-        {
-          x,
-          width,
-          high,
-          low,
-          periodMs: 12000 + Math.random() * 5000,
-          phase: Math.random() * Math.PI * 2,
-        },
-        Math.random
-      );
-      this.game.elements.push(platform);
-      this.platforms.add(platform);
     }
+  }
+
+  /**
+   * Up and down, across, a diagonal or a loop, or null if this one doesn't
+   * fit: everywhere it goes is under the ceiling, clear of the ground, and
+   * clear of everywhere the others go.
+   */
+  private randomPath(): Path | null {
+    const width = (18 + Math.floor(Math.random() * 12)) * COLUMN;
+    const kind = Math.floor(Math.random() * 4);
+    const swing = kind === 0 ? 0 : 40 + Math.random() * (kind === 1 ? 120 : 60);
+    const lift = kind === 1 ? 0 : 30 + Math.random() * (kind === 0 ? 80 : 40);
+    const twist = kind === 3 ? Math.PI / 2 : Math.random() < 0.5 ? 0 : Math.PI;
+    const room = this.width - width - 2 * swing;
+    if (room < 0) {
+      return null;
+    }
+    const x = swing + Math.random() * room;
+    const left = x - swing;
+    const right = x + swing + width;
+    let ground = this.height;
+    for (let at = left; at <= right; at += COLUMN) {
+      ground = Math.min(ground, this.groundY(at));
+    }
+    const highest = PLATFORM_CEILING + lift;
+    const lowest = ground - PLATFORM_CLEARANCE - lift;
+    if (lowest < highest) {
+      return null;
+    }
+    const y = highest + Math.random() * (lowest - highest);
+    const crowded = [...this.platforms].some(
+      ({ path: other }) =>
+        other.x - other.swing < right + PLATFORM_GAP &&
+        left < other.x + other.swing + other.width + PLATFORM_GAP &&
+        other.y - other.lift < y + lift + PLATFORM_HEADROOM &&
+        y - lift < other.y + other.lift + PLATFORM_HEADROOM
+    );
+    return crowded
+      ? null
+      : {
+          x,
+          y,
+          width,
+          swing,
+          lift,
+          twist,
+          periodMs: 10000 + Math.random() * 6000,
+          phase: Math.random() * Math.PI * 2,
+        };
   }
 
   hit(from: Matter.Vector, to: Matter.Vector): number | null {

@@ -5,9 +5,9 @@ import { carryRiders, PLATFORM_HEIGHT } from "../items/SyncedPlatform";
 import type { GameElement, HedgehogModeInterface } from "../types";
 
 /**
- * A grassy island bobbing up and down over the arena, like the-game's: stand
- * on it and it carries you, jump up through it, drop down through it, blow it
- * up. Bobs on game time, so it stops when the game's paused.
+ * A grassy island drifting over the arena, like the-game's: stand on it and
+ * it carries you, jump up through it, drop down through it, blow it up. Moves
+ * on game time, so it stops when the game's paused.
  */
 
 const GRASS_COLOURS = [0x6f8d4f, 0x4e7227, 0x326a1f];
@@ -15,12 +15,19 @@ const SOIL = 0x6e563e;
 const SOIL_DARK = 0x4f3a28;
 const CELL = 6;
 
-export type Bob = {
+/**
+ * Where it goes: from the middle of its path (its left edge and top there),
+ * `swing` either way across and `lift` either way up and down, a sine each.
+ * `twist` is how far apart the two run: 0 or a half turn is a straight line
+ * (up and down, across, or a diagonal), a quarter turn is a loop.
+ */
+export type Path = {
   x: number;
+  y: number;
   width: number;
-  /** The highest and lowest its top goes. */
-  high: number;
-  low: number;
+  swing: number;
+  lift: number;
+  twist: number;
   periodMs: number;
   phase: number;
 };
@@ -32,13 +39,14 @@ export class FloatingPlatform implements GameElement {
 
   constructor(
     private game: HedgehogModeInterface,
-    readonly bob: Bob,
+    readonly path: Path,
     random: () => number
   ) {
+    const start = this.at(game.clock.now);
     this.rigidBody = Matter.Bodies.rectangle(
-      bob.x + bob.width / 2,
-      this.topAt(game.clock.now) + PLATFORM_HEIGHT / 2,
-      bob.width,
+      start.x + path.width / 2,
+      start.y + PLATFORM_HEIGHT / 2,
+      path.width,
       PLATFORM_HEIGHT,
       {
         isStatic: true,
@@ -57,22 +65,27 @@ export class FloatingPlatform implements GameElement {
     this.update();
   }
 
-  /** Where its top is at `now` (game time). */
-  topAt(now: number): number {
-    const { high, low, periodMs, phase } = this.bob;
-    const t = Math.sin((now / periodMs) * Math.PI * 2 + phase);
-    return high + ((low - high) * (t + 1)) / 2;
+  /** Its left edge and top at `now` (game time). */
+  at(now: number): Matter.Vector {
+    const { x, y, swing, lift, twist, periodMs, phase } = this.path;
+    const angle = (now / periodMs) * Math.PI * 2 + phase;
+    return {
+      x: x + swing * Math.sin(angle),
+      y: y + lift * Math.sin(angle + twist),
+    };
   }
 
   update(): void {
-    const from = this.rigidBody.position.y;
-    const top = this.topAt(this.game.clock.now);
-    Matter.Body.setPosition(this.rigidBody, {
-      x: this.bob.x + this.bob.width / 2,
-      y: top + PLATFORM_HEIGHT / 2,
-    });
-    carryRiders(this.game, this, 0, this.rigidBody.position.y - from);
-    this.view.position.set(this.bob.x, Math.round(top));
+    const { x, y } = this.at(this.game.clock.now);
+    const position = {
+      x: x + this.path.width / 2,
+      y: y + PLATFORM_HEIGHT / 2,
+    };
+    const dx = position.x - this.rigidBody.position.x;
+    const dy = position.y - this.rigidBody.position.y;
+    Matter.Body.setPosition(this.rigidBody, position);
+    carryRiders(this.game, this, dx, dy);
+    this.view.position.set(Math.round(x), Math.round(y));
   }
 
   beforeUnload(): void {
@@ -82,7 +95,7 @@ export class FloatingPlatform implements GameElement {
   /** Pixel art: a grass cap, soil, and a jagged underside. */
   private draw(random: () => number): void {
     const g = this.view;
-    const { width } = this.bob;
+    const { width } = this.path;
     const cells = width / CELL;
     for (let i = 0; i < cells; i++) {
       const x = i * CELL;

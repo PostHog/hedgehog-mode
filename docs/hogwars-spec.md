@@ -112,20 +112,6 @@ Each phase can merge to `main` on its own. **The merge milestone is the end of P
       graph and every hog's route. Headless sim tests cover the follower.
 - No line of sight: shots always pass through platforms.
 
-### Backlog
-
-- **Utility-scored decisions** with hysteresis: Wander, Emote, SeekPickup, Engage, Chase, Dodge,
-  Retreat. Personality and difficulty are data.
-- **Smarter dodging:** threats predicted along projectile paths. Dodge by dropping through a
-  platform or stepping off an edge, not only by jumping.
-- **Aim that scales with difficulty:** lead and Gaussian error per level (`hogwars/aim.ts` has the
-  solver). Today difficulty only sets the bot count.
-- **Edge-aware backing off:** a bot that's too close walks backwards blindly, and off platforms.
-- **Crowd shoving:** hogs headed for the same takeoff point push each other and flicker. Spread
-  the takeoffs, or let them queue.
-- **More AI tooling:** decision scores and threats on the debug layer; sim tests for hit-rate
-  bands and dodge rates.
-
 ### Side quest: a countdown to war
 
 - [x] **Start sequence:** starting hog wars spawns the bots first. A 3, 2, 1 countdown follows,
@@ -180,17 +166,19 @@ It rains money. The hogs chase it with P2's path follower.
       Clear a wave ("competition squashed.") and the next drops in 4s later, with a WAVE n banner.
       The HUD (top left) shows the wave, your knockouts, health and weapon. Hog Wars runs the fight;
       the arena gives it rules (`HogWarsRules`: how many bots, who respawns, who bots go after).
-- [x] **Game over:** you go down, the screen dims, `the-game`'s GAME OVER rises: the wave you
-      reached, your knockouts, and an epitaph. Again (a new map, straight in) or back to the title.
-      Every run starts clean, on a new map.
+- [x] **Game over:** `the-game`'s sequence. You go down and everything fades to black while your
+      hog comes to the middle of the screen at twice the size and dies there, slowly
+      (`arena/gameover.ts`). GAME OVER rises above it, and below it the wave you reached, your
+      knockouts and an epitaph. Again (a new map, straight in) or back to the title. Every run
+      starts clean, on a new map.
+- [x] **Debug:** `ctrl+d` ×5 (the engine's debug mode) also shows a debug panel in the arena:
+      **clear wave** knocks out the current wave, **game over** takes you down for real.
 - [x] **Floating platforms:** grassy islands drifting on game time (so pause stops them), like
       `the-game`'s: up and down, across, diagonally or in a loop, none of their paths crossing.
       Up to six (fewer on a small screen), topped up each wave. One-way like the
       page's platforms, on the nav graph, and they carry whoever's on them (`carryRiders`, shared
-      with the page's moving platforms). Shots stop on them; a blast takes one out entirely. Pickups land on them too (about two in
-      three), and ride along.
-- **Tuning:** an idle player lasts about 20s of wave 1. Waves only grow in size; giants, skill
-  and pickups could ramp too.
+      with the page's moving platforms). Shots stop on them; a blast takes one out entirely. Pickups land on
+      them too (about two in three), and ride along.
 - [x] **Audio:** `the-game`'s sounds as mono MP3s (100KB together) under `assets/sounds/`,
       decoded into Web Audio buffers, with a little pitch wobble. They
       play off game events (`jump`, `fire`, `explosion`, `pickup`, `damage`, `death`): yours at
@@ -202,8 +190,10 @@ It rains money. The hogs chase it with P2's path follower.
       choice is saved (`hogWarsSound`), and nothing downloads until it's on. There, only hits you
       take or land make a sound: the bots fighting each other never stop. Knock one out and,
       now and then, there's a catch phrase (`catch_phrases`, `you_stay_classy_san_diego`,
-      `shareholder_value`); go down and the bots laugh. The on-page HUD wears the arena's beige
-      pixel panel (`ui/pixel.ts` has the stepped corners both use). The font is the system monospace, so nothing loads from Google.
+      `shareholder_value`); go down and the bots laugh. The font is the system monospace, so
+      nothing loads from Google.
+- [x] **The on-page HUD** wears the arena's beige pixel panel (`ui/pixel.ts` has the stepped
+      corners both use).
 - [x] **e2e:** `/arena` renders `HogWarsArena` under the MV3 policy (no eval, no blob worker),
       starts a run, fires into the ground, and checks the frames move, the art and sounds load,
       and nothing reached for eval.
@@ -223,8 +213,8 @@ Extract a mod API from the seams above. Monsoon's needs are the spec:
 - namespaced settings
 - render layers
 
-Port Monsoon and Punch as acceptance tests. Monsoon has to run with zero special cases in the
-engine.
+Port Monsoon as the acceptance test: it has to run with zero special cases in the engine.
+(Punch, #34, was closed; it's on the roadmap as a mod for later.)
 
 **Monsoon comes from its contributor's PR, not a rewrite.** #69 (`monsoon-mod`, from
 tanmaysahare's fork, opened against `the-game`) is the source. Don't merge it, and don't port it
@@ -236,6 +226,46 @@ from scratch:
 4. Their PR then retargets our P3 branch instead of `the-game`.
 
 That keeps their PR, and their name on it, as where Monsoon arrives.
+
+## Release
+
+P2, P3 and P4 are what ships. Each is a branch on the one before:
+
+1. `benjackwhite/hogwars-v2` (P0 to P2, and the side quests) into `main`.
+2. `benjackwhite/hogwars-arena` (P3) into `main` after it.
+3. The rework of #69 (P4) into their branch; their PR then targets the P3 branch (or `main`, once
+   P3 is in), with the conflicts already sorted.
+
+Then release. Everything below is follow-up.
+
+## Roadmap (P5+, after the release)
+
+Not being worked on. Roughly in order.
+
+### P5: game feel
+
+- **Waves that get harder, not just bigger.** Today a wave only adds bots (an idle player lasts
+  about 20s of wave 1). Ramp their aim per wave, a giant every few waves, more pickups later on.
+- **Aim that scales with difficulty:** lead and Gaussian error per level (`hogwars/aim.ts` has the
+  solver). On a page, difficulty only sets the bot count.
+- **Punch** (#34's right-click punching) as a mod, on P4's API.
+- **Arena polish:** the "map #" line on the title is hard to read against the ground; the Hog
+  wars menu in the hedgehog's dialog could take the arena's look; the KO speech bubble stays up
+  over the game-over fade.
+- **Fix:** some hogs spawn with an accessory that has no frame for their skin ("Frame not
+  found!" in the console).
+
+### P6: AI
+
+- **Utility-scored decisions** with hysteresis: Wander, Emote, SeekPickup, Engage, Chase, Dodge,
+  Retreat. Personality and difficulty are data.
+- **Smarter dodging:** threats predicted along projectile paths. Dodge by dropping through a
+  platform or stepping off an edge, not only by jumping.
+- **Edge-aware backing off:** a bot that's too close walks backwards blindly, and off platforms.
+- **Crowd shoving:** hogs headed for the same takeoff point push each other and flicker. Spread
+  the takeoffs, or let them queue.
+- **More AI tooling:** decision scores and threats on the debug layer; sim tests for hit-rate
+  bands and dodge rates.
 
 ## Weapons (P1 tuning)
 

@@ -2,6 +2,7 @@ import type { HedgehogActor } from "../actors/Hedgehog";
 import type { HedgeHogMode } from "../hedgehog-mode";
 import { savedPlayer } from "../state";
 import { ArenaAudio } from "./audio";
+import { FADE_MS, GameOverSequence } from "./gameover";
 import { Terrain } from "./terrain";
 import { Waves, WaveStatus } from "./waves";
 
@@ -23,6 +24,9 @@ export type ArenaSnapshot = WaveStatus & {
 const newSeed = () => Math.floor(Math.random() * 100000);
 // Floating platforms, where they fit (fewer on a small screen).
 const PLATFORMS = 6;
+// You go down: the fade to black, then the GAME OVER screen comes up around
+// your hog while it's still dying.
+const GAME_OVER_SCREEN_MS = FADE_MS + 2500;
 // A window being dragged bigger fires resize all the way: rebuild once it stops.
 const RESIZE_SETTLE_MS = 150;
 
@@ -34,6 +38,8 @@ export class Arena {
   private listeners = new Set<() => void>();
   private audio: ArenaAudio;
   private resizing?: ReturnType<typeof setTimeout>;
+  private gameOver?: GameOverSequence;
+  private gameOverAt?: ReturnType<typeof setTimeout>;
 
   constructor(private game: HedgeHogMode) {
     this.audio = new ArenaAudio(game, game.options.assetsUrl);
@@ -83,10 +89,7 @@ export class Arena {
         }
         this.set(waves.status);
       },
-      () => {
-        this.audio.sting();
-        this.set({ phase: "over" });
-      }
+      () => this.playerDown()
     );
     this.waves = waves;
     this.set({ phase: "playing", ...waves.status });
@@ -94,7 +97,7 @@ export class Arena {
   }
 
   togglePause(): void {
-    if (this.snapshot.phase === "playing") {
+    if (this.snapshot.phase === "playing" && !this.gameOver) {
       this.game.pause();
       this.audio.hold(true);
       this.set({ phase: "paused" });
@@ -118,6 +121,11 @@ export class Arena {
 
   /** End the run (if there is one) and back to the title, on a new map. */
   toTitle(): void {
+    clearTimeout(this.gameOverAt);
+    if (this.gameOver) {
+      this.game.removeElement(this.gameOver);
+      this.gameOver = undefined;
+    }
     this.game.resume();
     this.audio.hold(false);
     this.waves?.stop();
@@ -137,12 +145,33 @@ export class Arena {
     }
   }
 
+  /** Debug: go down, for real (the whole game over, from the top). */
+  debugGameOver(): void {
+    if (this.snapshot.phase === "playing" && !this.player.isDead) {
+      this.player.receiveDamage(100000);
+    }
+  }
+
+  /** Debug: knock out everyone in this wave. */
+  debugClearWave(): void {
+    for (const hog of this.game.getAllHedgehogs()) {
+      if (
+        hog !== this.player &&
+        !hog.isDead &&
+        this.game.hogwars?.weaponOf(hog)
+      ) {
+        hog.receiveDamage(100000, this.player);
+      }
+    }
+  }
+
   /** Fading out, back to the page: the music goes with it. */
   fadeOut(): void {
     this.audio.fadeMusic(0, 400);
   }
 
   destroy(): void {
+    clearTimeout(this.gameOverAt);
     window.removeEventListener("resize", this.onResize);
     clearTimeout(this.resizing);
     this.waves?.stop();
@@ -185,6 +214,15 @@ export class Arena {
       }
     }, RESIZE_SETTLE_MS);
   };
+
+  private playerDown(): void {
+    this.gameOver = new GameOverSequence(this.game, this.player);
+    this.game.elements.push(this.gameOver);
+    this.gameOverAt = setTimeout(() => {
+      this.audio.sting();
+      this.set({ phase: "over" });
+    }, GAME_OVER_SCREEN_MS);
+  }
 
   private dropPlayerIn(): void {
     this.player.setPosition({ x: window.innerWidth / 2, y: 60 });

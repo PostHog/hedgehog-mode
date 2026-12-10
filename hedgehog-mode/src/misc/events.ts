@@ -24,6 +24,8 @@ export type GameEvents = {
   hogwars: HogWarsStatus;
   /** The full-screen game opened over the page (this game pauses), or closed. */
   arena: { open: boolean };
+  /** Debug mode (the Matter renderer, the AI layer) went on or off. */
+  debug: { on: boolean };
 };
 
 /**

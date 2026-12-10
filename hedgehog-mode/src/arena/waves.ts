@@ -11,8 +11,6 @@ import type { HedgehogModeInterface } from "../types";
 
 // Between clearing a wave and the next one dropping in, ms of game time.
 const BREATHER_MS = 4000;
-// Long enough to watch yourself go down (the death animation's ~3.5s).
-const GAME_OVER_AFTER_MS = 3000;
 const MAX_BOTS = 12;
 
 const CLEARED: [string, ...string[]] = [
@@ -51,6 +49,7 @@ export class Waves {
   constructor(
     private game: HedgehogModeInterface,
     private onChange: () => void,
+    /** You went down: the run's over (the arena takes it from there). */
     private onGameOver: () => void
   ) {
     this.teardown.push(
@@ -79,9 +78,7 @@ export class Waves {
       return;
     }
     if (victim.options.player) {
-      this.teardown.push(
-        this.game.clock.after(GAME_OVER_AFTER_MS, this.onGameOver)
-      );
+      this.onGameOver();
       return;
     }
     if (this.between) {

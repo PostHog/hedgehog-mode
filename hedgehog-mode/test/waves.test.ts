@@ -41,13 +41,12 @@ describe("arena waves", () => {
   });
 
   it("goes after you, nobody respawns, and you going down is game over", () => {
-    const { waves, clock, you, gameOver, knockOut } = setup();
+    const { waves, you, gameOver, knockOut } = setup();
     expect(waves.rules.foes!(hog(), you)).toBe(true);
     expect(waves.rules.foes!(hog(), hog())).toBe(false);
     expect(waves.rules.respawns!(you)).toBe(false);
-    knockOut(you);
     expect(gameOver).not.toHaveBeenCalled();
-    clock.tick(3000);
+    knockOut(you);
     expect(gameOver).toHaveBeenCalled();
   });
 });

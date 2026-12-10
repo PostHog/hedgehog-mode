@@ -198,16 +198,44 @@ export const arenaStyles = `
     opacity: 0.8;
   }
 
-  .ArenaScreen--over {
-    background: rgba(10, 6, 2, 0.7);
-    animation: ArenaIn 1500ms ease-out both;
-  }
-
+  /* Already black (GameOverSequence), with your hog dying in the middle:
+     GAME OVER sits above it, the rest below. */
   .ArenaGameOver {
+    position: absolute;
+    bottom: calc(50% + 100px);
     width: min(560px, 80vw);
     image-rendering: pixelated;
     pointer-events: none !important;
-    animation: ArenaRise 900ms 300ms ease-out both;
+    animation: ArenaRise 1200ms ease-out both;
+  }
+
+  .ArenaOverBelow {
+    position: absolute;
+    top: calc(50% + 90px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    animation: ArenaIn 1200ms 600ms ease-out both;
+  }
+
+  .ArenaDebug {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 2147483002;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: bold 12px monospace;
+    color: white;
+    text-transform: uppercase;
+    text-shadow: 0 1px 0 #000;
+  }
+
+  .ArenaDebug .ArenaButton {
+    padding: 6px 12px 8px;
+    font-size: 12px;
   }
 
   @keyframes ArenaRise {

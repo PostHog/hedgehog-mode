@@ -115,6 +115,12 @@ export default function ArenaView({
   };
 
   useEffect(() => () => game?.destroy(), [game]);
+  // ctrl+d five times: the engine's debug mode, and a few buttons here.
+  const [debug, setDebug] = useState(false);
+  useEffect(() => {
+    setDebug(!!game?.isDebugging);
+    return game?.events.on("debug", ({ on }) => setDebug(on));
+  }, [game]);
   useEffect(() => () => arena?.destroy(), [arena]);
 
   const snapshot = useSyncExternalStore(
@@ -193,28 +199,45 @@ export default function ArenaView({
         {game && arena && snapshot.phase !== "title" && (
           <WaveHUD game={game} snapshot={snapshot} />
         )}
-        {arena && snapshot.phase === "over" && (
-          <div className="ArenaScreen ArenaScreen--over">
-            <img
-              className="ArenaGameOver"
-              src={`${assets}/game-over.png`}
-              alt="Game over"
-            />
-            <div className="ArenaPanel">
-              <p>
-                you made it to wave {snapshot.wave}, with {snapshot.knockouts}{" "}
-                knockout{snapshot.knockouts === 1 ? "" : "s"}.
-              </p>
-              <p className="ArenaSmall">
-                <Epitaph />
-              </p>
+        {arena &&
+          snapshot.phase === "over" && (
+            // Around your hog, dying in the middle of the screen (see
+            // GameOverSequence): GAME OVER above it, how it went below.
+            <div className="ArenaScreen ArenaScreen--over">
+              <img
+                className="ArenaGameOver"
+                src={`${assets}/game-over.png`}
+                alt="Game over"
+              />
+              <div className="ArenaOverBelow">
+                <div className="ArenaPanel">
+                  <p>
+                    you made it to wave {snapshot.wave}, with{" "}
+                    {snapshot.knockouts} knockout
+                    {snapshot.knockouts === 1 ? "" : "s"}.
+                  </p>
+                  <p className="ArenaSmall">
+                    <Epitaph />
+                  </p>
+                </div>
+                <div className="ArenaButtons">
+                  <ArenaButton onClick={() => arena.again()}>again</ArenaButton>
+                  <ArenaButton quiet onClick={() => arena.toTitle()}>
+                    title
+                  </ArenaButton>
+                </div>
+              </div>
             </div>
-            <div className="ArenaButtons">
-              <ArenaButton onClick={() => arena.again()}>again</ArenaButton>
-              <ArenaButton quiet onClick={() => arena.toTitle()}>
-                title
-              </ArenaButton>
-            </div>
+          )}
+        {arena && debug && snapshot.phase === "playing" && (
+          <div className="ArenaDebug">
+            <span>debug</span>
+            <ArenaButton quiet onClick={() => arena.debugClearWave()}>
+              clear wave
+            </ArenaButton>
+            <ArenaButton quiet onClick={() => arena.debugGameOver()}>
+              game over
+            </ArenaButton>
           </div>
         )}
         {arena && (

@@ -242,6 +242,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
   /** The Matter debug renderer and the AI layer (also ctrl+d five times). */
   setDebugging(enabled: boolean): void {
     this.isDebugging = enabled;
+    this.events.emit("debug", { on: enabled });
     if (!this.debugRender || this.destroyed) {
       return;
     }

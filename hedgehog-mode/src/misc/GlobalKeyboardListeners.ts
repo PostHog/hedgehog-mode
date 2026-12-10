@@ -25,6 +25,8 @@ export class GlobalKeyboardListeners {
 
     const secretMap: {
       keys: string[];
+      /** For the cheat event, when the keys don't spell it. */
+      name?: string;
       action: () => void;
     }[] = [
       {
@@ -204,7 +206,7 @@ export class GlobalKeyboardListeners {
         },
       },
       {
-        // konami code
+        name: "konami",
         keys: [
           "arrowup",
           "arrowup",
@@ -263,6 +265,9 @@ export class GlobalKeyboardListeners {
           lastKeys.slice(-secret.keys.length).join("") === secret.keys.join("")
         ) {
           secret.action();
+          this.game.events.emit("cheat", {
+            code: secret.name ?? secret.keys.join(""),
+          });
           lastKeys.splice(-secret.keys.length);
         }
       });

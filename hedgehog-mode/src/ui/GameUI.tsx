@@ -94,8 +94,9 @@ export function HedgehogModeUI({ game }: { game: HedgeHogMode }) {
     (options: HedgehogActorOptions) => {
       _setActorOptions(options);
       game.stateManager?.setHedgehog(options);
+      game.events.emit("customize", { options });
     },
-    [game.stateManager]
+    [game]
   );
 
   const showConfiguration = screen === "configuration";

@@ -57,6 +57,11 @@ const RAMPAGE_INTRO_MS = 1200;
 const STOMP_VELOCITY = 4;
 
 export const HEDGEHOG_MAX_HEALTH = 100;
+// The walk event goes out once a hog has covered this much ground.
+// ponytail: what is left when a hog goes is lost. An odometer, not a ledger.
+const WALK_REPORT_PX = 200;
+// More than this in a frame isn't walking: a throw, a blast, a teleport.
+const MAX_WALK_STEP_PX = 30;
 
 /** Something held in the paws: a Hog Wars weapon. */
 export interface HeldItem {
@@ -118,6 +123,9 @@ export class HedgehogActor extends Actor {
   // Game time until which walking is ignored, so a knockback actually moves
   // him: walking sets his x velocity every frame and would cancel it at once.
   private staggerUntil = 0;
+  // The odometer behind the walk event.
+  private lastX?: number;
+  private walked = 0;
   ai: HedgehogActorAI;
   controls: HedgehogActorControls;
   private filter = new ColorMatrixFilter();
@@ -684,6 +692,20 @@ export class HedgehogActor extends Actor {
     return this.sprite!.scale.x < 0 ? "left" : "right";
   }
 
+  private trackWalking(): void {
+    const x = this.rigidBody!.position.x;
+    const step = Math.abs(x - (this.lastX ?? x));
+    this.lastX = x;
+    if (this.isDragging || step > MAX_WALK_STEP_PX || !this.getGround()) {
+      return;
+    }
+    this.walked += step;
+    if (this.walked >= WALK_REPORT_PX) {
+      this.game.events.emit("walk", { hog: this, distance: this.walked });
+      this.walked = 0;
+    }
+  }
+
   update(ticker: UpdateTicker): void {
     // A turn held back by MIN_TURN_MS happens once it's allowed.
     if (this.sprite) {
@@ -720,6 +742,7 @@ export class HedgehogActor extends Actor {
     if (!this.isDragging) {
       this.ai.update();
     }
+    this.trackWalking();
 
     const xForce = this.walkSpeed;
 

@@ -1,5 +1,6 @@
 import type { HedgehogActor } from "../actors/Hedgehog";
 import type { HedgeHogMode } from "../hedgehog-mode";
+import type { ArenaRun } from "../misc/events";
 import { savedPlayer } from "../state";
 import { ArenaAudio } from "./audio";
 import { FADE_MS, GameOverSequence } from "./gameover";
@@ -93,6 +94,7 @@ export class Arena {
     );
     this.waves = waves;
     this.set({ phase: "playing", ...waves.status });
+    this.report("start");
     void this.game.startHogWars(waves.rules);
   }
 
@@ -121,6 +123,9 @@ export class Arena {
 
   /** End the run (if there is one) and back to the title, on a new map. */
   toTitle(): void {
+    if (this.midRun) {
+      this.report("quit");
+    }
     clearTimeout(this.gameOverAt);
     if (this.gameOver) {
       this.game.removeElement(this.gameOver);
@@ -171,12 +176,26 @@ export class Arena {
   }
 
   destroy(): void {
+    if (this.midRun) {
+      this.report("quit");
+    }
     clearTimeout(this.gameOverAt);
     window.removeEventListener("resize", this.onResize);
     clearTimeout(this.resizing);
     this.waves?.stop();
     this.audio.destroy();
     this.listeners.clear();
+  }
+
+  /** Playing (or paused), and not already down. */
+  private get midRun(): boolean {
+    const { phase } = this.snapshot;
+    return (phase === "playing" || phase === "paused") && !this.gameOver;
+  }
+
+  private report(phase: ArenaRun["phase"]): void {
+    const { wave, knockouts } = this.snapshot;
+    this.game.events.emit("run", { phase, wave, knockouts });
   }
 
   private buildTerrain(seed: number): Terrain {
@@ -216,6 +235,7 @@ export class Arena {
   };
 
   private playerDown(): void {
+    this.report("over");
     this.gameOver = new GameOverSequence(this.game, this.player);
     this.game.elements.push(this.gameOver);
     this.gameOverAt = setTimeout(() => {

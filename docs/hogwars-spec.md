@@ -192,7 +192,9 @@ It rains money. The hogs chase it with P2's path follower.
       full volume, everyone else's quieter. `timeattack.mp3` (950KB, streamed by an `<audio>`)
       loops while you play; pause holds everything; game over cuts it for the sting. Mute with m
       or the button. The font is the system monospace, so nothing loads from Google.
-- An e2e CSP route for the arena.
+- [x] **e2e:** `/arena` renders `HogWarsArena` under the MV3 policy (no eval, no blob worker),
+      starts a run, fires into the ground, and checks the frames move, the art and sounds load,
+      and nothing reached for eval.
 
 ### P4: mods
 

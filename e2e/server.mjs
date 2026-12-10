@@ -35,6 +35,7 @@ const TYPES = {
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
+  ".mp3": "audio/mpeg",
 };
 
 // Which bundle each route loads, and under which policy. Same HTML throughout.
@@ -44,6 +45,9 @@ const PAGES = {
   // The extension build disables pixi's blob worker, so it is the only one that can survive
   // the strict policy. This route is what guards the MV3 story.
   "/extension-strict": { bundle: "app-extension.js", csp: CSP.strict },
+  // The full-screen game (HogWarsArena, React and all), under the same MV3 policy: the
+  // extension opens it over whatever site you're on.
+  "/arena": { bundle: "app-extension.js", csp: CSP.strict },
 };
 
 const send = (res, status, body, type, extraHeaders = {}) => {

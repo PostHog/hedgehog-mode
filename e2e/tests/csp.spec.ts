@@ -40,7 +40,8 @@ const matching = (failures: PageFailures, pattern: RegExp): string[] =>
  */
 async function waitForBoot(
   page: Page,
-  failures: PageFailures
+  failures: PageFailures,
+  isReady = () => page.evaluate(() => window.__ready === true)
 ): Promise<string> {
   let outcome = "still loading";
   await expect
@@ -55,7 +56,7 @@ async function waitForBoot(
         if (await page.evaluate(() => window.__bootError !== undefined)) {
           return (outcome = "threw during boot");
         }
-        if (await page.evaluate(() => window.__ready === true)) {
+        if (await isReady()) {
           return (outcome = "ready");
         }
         return outcome;
@@ -194,3 +195,88 @@ for (const route of ROUTES) {
     });
   });
 }
+
+// The full-screen game. It's the extension's to open over any site, so it gets the MV3
+// policy: no eval, no blob worker. On top of the engine it brings React in a shadow root, a
+// lazy chunk, terrain and platforms redrawn as they're blown up, images, and sound (fetched
+// and decoded, plus an <audio> for the music).
+test.describe("the arena (HogWarsArena), extension build, MV3", () => {
+  test("boots, starts and fights with unsafe-eval forbidden", async ({
+    page,
+  }) => {
+    const failures = collectFailures(page);
+    const badAssets: string[] = [];
+    const arenaAssets = new Set<string>();
+    page.on("response", (response) => {
+      const { pathname } = new URL(response.url());
+      if (pathname.startsWith("/assets/arena/")) {
+        arenaAssets.add(pathname);
+      }
+      if (response.status() >= 400) {
+        badAssets.push(`${response.status()} ${pathname}`);
+      }
+    });
+
+    await page.goto("/arena");
+    expect(
+      await page.evaluate(() => window.__cspProbe),
+      "CSP was not enforced, so this run proves nothing about eval"
+    ).toMatch(/^blocked:/);
+
+    // Locators pierce the (open) shadow root.
+    const arena = page.locator("#hogwars-arena");
+    const start = arena.getByRole("button", { name: "start", exact: true });
+    expect(
+      await waitForBoot(page, failures, () => start.isVisible()),
+      "the arena never reached its title screen"
+    ).toBe("ready");
+
+    // A click: the browser lets it make noise now, so the sounds load.
+    await start.click();
+    await expect(arena.getByText("wave 1", { exact: true })).toBeVisible();
+
+    const canvas = await page.evaluate(() => {
+      const element = document
+        .querySelector("#hogwars-arena")
+        ?.shadowRoot?.querySelector("canvas");
+      if (!(element instanceof HTMLCanvasElement)) {
+        return null;
+      }
+      const gl = element.getContext("webgl2") || element.getContext("webgl");
+      return { width: element.width, contextLost: gl?.isContextLost() ?? null };
+    });
+    expect(canvas, "the arena produced no canvas").not.toBeNull();
+    expect(canvas!.width).toBeGreaterThan(0);
+    expect(canvas!.contextLost).toBe(false);
+
+    // Let the countdown run out and the bots come; fire into the ground meanwhile, which
+    // digs craters (the terrain redraws).
+    for (let i = 0; i < 6; i++) {
+      await page.mouse.click(200 + i * 150, 700);
+      await page.waitForTimeout(700);
+    }
+    const first = await page.screenshot();
+    await page.waitForTimeout(1200);
+    const second = await page.screenshot();
+    expect(
+      Buffer.compare(first, second),
+      "frames are identical, so the arena stalled"
+    ).not.toBe(0);
+
+    expect(badAssets, "assets that failed to load").toEqual([]);
+    for (const asset of ["sky.png", "logo.png", "sounds/pew.mp3"]) {
+      expect(arenaAssets, `${asset} never loaded`).toContain(
+        `/assets/arena/${asset}`
+      );
+    }
+    expect(
+      matching(failures, EVAL_VIOLATION),
+      "the arena tried to compile code at runtime"
+    ).toEqual([]);
+    expect(
+      matching(failures, MISSING_PATCH),
+      "a pixi eval path escaped the polyfill in the arena"
+    ).toEqual([]);
+    expect(failures.errors, "uncaught page errors").toEqual([]);
+  });
+});

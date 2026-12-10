@@ -17,8 +17,23 @@ import type { HogWarsStatus } from "../misc/events";
 import type { GameUIFlashProps } from "../types";
 
 export type HogWarsStopOptions = {
+  /** The announcement. Empty for none. */
   words?: GameUIFlashProps["words"];
   keepBots?: boolean;
+};
+
+/**
+ * How a round runs, for a game built on one (the arena's waves). Left out,
+ * it's the page's free-for-all: bots by difficulty, everyone respawns, and
+ * everyone's fair game.
+ */
+export type HogWarsRules = {
+  /** How many bots there should be right now. */
+  bots?: () => number;
+  /** Whether a knocked-out hog comes back. One that doesn't, stays down. */
+  respawns?: (hog: HedgehogActor) => boolean;
+  /** Whether `bot` goes after `other`. */
+  foes?: (bot: HedgehogActor, other: HedgehogActor) => boolean;
 };
 import type { Vec } from "./aim";
 import { HOG_WARS_DIFFICULTIES, HogWarsDifficulty } from "./difficulty";
@@ -50,6 +65,8 @@ const GIANT = {
 };
 // After the death animation (~3.5s) and its ghost.
 const RESPAWN_MS = 1500;
+// A bot that isn't coming back is cleared away once it's done dying.
+const BODY_CLEARED_MS = 4000;
 // Before the fight: the bots drop in for this long (the first after a beat),
 // then a countdown from this many seconds, then it's on.
 const DROP_IN_MS = 1600;
@@ -146,7 +163,10 @@ export class HogWars implements GameElement {
   private level: HogWarsDifficulty;
   private nextBotAt: number;
 
-  constructor(readonly game: HedgehogModeInterface) {
+  constructor(
+    readonly game: HedgehogModeInterface,
+    private rules: HogWarsRules = {}
+  ) {
     const { gravity } = game.engine;
     this.gravity = gravity.y * gravity.scale * STEP_MS * STEP_MS;
     this.level = game.stateManager?.getState().hogWarsDifficulty ?? "medium";
@@ -235,6 +255,11 @@ export class HogWars implements GameElement {
     this.level = difficulty;
     this.game.stateManager?.setHogWarsDifficulty(difficulty);
     this.changed();
+  }
+
+  /** Whether `bot` goes after `other` (see HogWarsRules.foes). */
+  isFoe(bot: HedgehogActor, other: HedgehogActor): boolean {
+    return other !== bot && (this.rules.foes?.(bot, other) ?? true);
   }
 
   /** Past the countdown: weapons fire and the bots think. */
@@ -470,10 +495,13 @@ export class HogWars implements GameElement {
     this.brains.clear();
     this.overlay.destroy();
     this.game.removeElement(this);
-    this.game.gameUI?.flash({
-      actor: this.game.getPlayableHedgehog(),
-      words: words ?? ["ceasefire. nobody tell HR."],
-    });
+    const announcement = words ?? ["ceasefire. nobody tell HR."];
+    if (announcement.length) {
+      this.game.gameUI?.flash({
+        actor: this.game.getPlayableHedgehog(),
+        words: announcement,
+      });
+    }
     return kept;
   }
 
@@ -533,7 +561,7 @@ export class HogWars implements GameElement {
    * over the drop-in however many that is, and poof any extras.
    */
   private updateBots(): void {
-    const target = HOG_WARS_DIFFICULTIES[this.level];
+    const target = this.rules.bots?.() ?? HOG_WARS_DIFFICULTIES[this.level];
     const now = this.game.clock.now;
     if (this.bots.size >= target) {
       // Don't bank spawns while full, or raising it drops them all at once.
@@ -583,15 +611,38 @@ export class HogWars implements GameElement {
   private knockOut(hog: HedgehogActor, killer?: HedgehogActor): void {
     const at = { ...hog.rigidBody!.position };
     popText(this.game, { x: at.x, y: at.y - 30 }, "KO", 0xff4040);
+    const respawns = this.rules.respawns?.(hog) ?? true;
     if (hog.options.player) {
       const by = killer && killer !== hog ? this.names.get(killer) : "yourself";
       this.game.gameUI?.flash({
         actor: hog,
-        words: [`knocked out by ${by}. back in a sec...`],
+        words: [
+          respawns
+            ? `knocked out by ${by}. back in a sec...`
+            : `knocked out by ${by}.`,
+        ],
         duration: 3500 + RESPAWN_MS,
       });
     }
     this.lastAttacker.delete(hog);
+    if (!respawns) {
+      // Down for good. A bot leaves the fight now (so the next can drop in)
+      // and its body is cleared once it's done dying.
+      hog.knockOut(Infinity);
+      if (this.bots.has(hog)) {
+        this.bots.delete(hog);
+        this.weapons.get(hog)?.destroy();
+        this.weapons.delete(hog);
+        this.brains.get(hog)?.release();
+        this.brains.delete(hog);
+        hog.heldItem = undefined;
+        this.game.clock.after(BODY_CLEARED_MS, () =>
+          this.game.removeElement(hog)
+        );
+      }
+      this.changed();
+      return;
+    }
     hog.knockOut(RESPAWN_MS, () => {
       if (this.stopped) {
         return;

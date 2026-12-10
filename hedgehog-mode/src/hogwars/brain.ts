@@ -172,7 +172,9 @@ export class Brain {
     const session = this.session;
     const me = this.me;
     const now = session.game.clock.now;
-    const others = session.aliveCombatants.filter((h) => h !== this.hog);
+    const others = session.aliveCombatants.filter((h) =>
+      session.isFoe(this.hog, h)
+    );
     const distance = (h: HedgehogActor) =>
       Math.hypot(
         h.rigidBody!.position.x - me.x,

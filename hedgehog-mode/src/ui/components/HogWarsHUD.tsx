@@ -22,7 +22,8 @@ export function HogWarsHUD({ game }: { game: HedgeHogMode }) {
   return session ? (
     <>
       <Countdown session={session} />
-      <Scoreboard game={game} session={session} />
+      {/* The arena has its own, for waves. */}
+      {!game.options.arena && <Scoreboard game={game} session={session} />}
     </>
   ) : null;
 }

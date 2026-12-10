@@ -160,6 +160,77 @@ export const arenaStyles = `
     opacity: 0.8;
   }
 
+  .ArenaScreen--over {
+    background: rgba(10, 6, 2, 0.7);
+    animation: ArenaIn 1500ms ease-out both;
+  }
+
+  .ArenaGameOver {
+    width: min(560px, 80vw);
+    image-rendering: pixelated;
+    pointer-events: none !important;
+    animation: ArenaRise 900ms 300ms ease-out both;
+  }
+
+  @keyframes ArenaRise {
+    from { opacity: 0; transform: translateY(40px); }
+  }
+
+  .ArenaHUD {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 2147483002;
+    padding: 10px 16px 14px;
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    pointer-events: none;
+  }
+
+  .ArenaHUD__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .ArenaHUD__health {
+    flex: 1;
+    height: 10px;
+    background: var(--arena-brown);
+    padding: 2px;
+  }
+
+  .ArenaHUD__healthFill {
+    height: 100%;
+    transition: width 200ms;
+  }
+
+  .ArenaWave {
+    position: absolute;
+    top: 30%;
+    left: 0;
+    right: 0;
+    z-index: 2147483002;
+    text-align: center;
+    font: bold 64px monospace;
+    text-transform: uppercase;
+    color: white;
+    text-shadow: 4px 4px 0 var(--arena-red), 8px 8px 0 rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+    animation: ArenaWaveIn 2200ms ease-out both;
+  }
+
+  @keyframes ArenaWaveIn {
+    0% { opacity: 0; transform: scale(1.6); }
+    15% { opacity: 1; transform: scale(1); }
+    75% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
   .ArenaPause {
     position: absolute;
     right: 12px;

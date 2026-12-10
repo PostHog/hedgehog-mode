@@ -3,6 +3,8 @@ import { HedgeHogMode } from "../hedgehog-mode";
 import { HedgehogModeRendererContent } from "../HedgehogModeRenderer";
 import type { HedgehogModeConfig } from "../types";
 import { HedgehogModeUI } from "../ui/GameUI";
+import { useHogWars } from "../ui/components/HogWarsHUD";
+import { sample } from "../misc/utils";
 import { Arena, ArenaSnapshot } from "./arena";
 import { arenaStyles } from "./styles";
 
@@ -18,7 +20,20 @@ export type HogWarsArenaProps = {
 
 // The fade out (see .Arena--leaving).
 const LEAVE_MS = 500;
-const TITLE: ArenaSnapshot = { phase: "title", seed: 0 };
+const TITLE: ArenaSnapshot = {
+  phase: "title",
+  seed: 0,
+  wave: 1,
+  knockouts: 0,
+  between: false,
+};
+const EPITAPHS: [string, ...string[]] = [
+  "the board has requested a meeting.",
+  "pivoting to a career in spectating.",
+  "it's not a loss, it's a learning.",
+  "default dead.",
+  "the hogs have formed a union. against you.",
+];
 const noSubscribe = () => () => {};
 
 /** The lazy chunk's half of HogWarsArena. */
@@ -117,8 +132,35 @@ export default function ArenaView({
               <ArenaButton onClick={() => arena.togglePause()}>
                 resume
               </ArenaButton>
-              <ArenaButton quiet onClick={() => arena.quit()}>
+              <ArenaButton quiet onClick={() => arena.toTitle()}>
                 quit to title
+              </ArenaButton>
+            </div>
+          </div>
+        )}
+        {game && arena && snapshot.phase !== "title" && (
+          <WaveHUD game={game} snapshot={snapshot} />
+        )}
+        {arena && snapshot.phase === "over" && (
+          <div className="ArenaScreen ArenaScreen--over">
+            <img
+              className="ArenaGameOver"
+              src={`${assets}/game-over.png`}
+              alt="Game over"
+            />
+            <div className="ArenaPanel">
+              <p>
+                you made it to wave {snapshot.wave}, with {snapshot.knockouts}{" "}
+                knockout{snapshot.knockouts === 1 ? "" : "s"}.
+              </p>
+              <p className="ArenaSmall">
+                <Epitaph />
+              </p>
+            </div>
+            <div className="ArenaButtons">
+              <ArenaButton onClick={() => arena.again()}>again</ArenaButton>
+              <ArenaButton quiet onClick={() => arena.toTitle()}>
+                title
               </ArenaButton>
             </div>
           </div>
@@ -208,5 +250,74 @@ function ArenaButton({
     >
       {children}
     </button>
+  );
+}
+
+/** One line on how it went, picked once per game over. */
+function Epitaph() {
+  const [line] = useState(() => sample(EPITAPHS));
+  return <>{line}</>;
+}
+
+/** Top left: the wave, your knockouts, your health and what you're holding. */
+function WaveHUD({
+  game,
+  snapshot,
+}: {
+  game: HedgeHogMode;
+  snapshot: ArenaSnapshot;
+}) {
+  const session = useHogWars(game);
+  return (
+    <>
+      <div className="ArenaHUD ArenaPanel">
+        <div className="ArenaHUD__row">
+          <strong>wave {snapshot.wave}</strong>
+          <span>
+            {snapshot.knockouts} KO{snapshot.knockouts === 1 ? "" : "s"}
+          </span>
+        </div>
+        {session && <Vitals session={session} />}
+      </div>
+      {/* Keyed on the wave, so each new one plays the animation. Wave 1
+          has the countdown instead. */}
+      {snapshot.phase === "playing" &&
+        !snapshot.between &&
+        snapshot.wave > 1 && (
+          <div key={snapshot.wave} className="ArenaWave">
+            wave {snapshot.wave}
+          </div>
+        )}
+    </>
+  );
+}
+
+function Vitals({
+  session,
+}: {
+  session: NonNullable<ReturnType<typeof useHogWars>>;
+}) {
+  const s = useSyncExternalStore(
+    session.subscribe,
+    session.getSnapshot,
+    session.getSnapshot
+  );
+  const health = s.health / s.maxHealth;
+  return (
+    <div className="ArenaHUD__row">
+      <div className="ArenaHUD__health">
+        <div
+          className="ArenaHUD__healthFill"
+          style={{
+            width: `${health * 100}%`,
+            background:
+              health > 0.6 ? "#7ed957" : health > 0.3 ? "#f9bd2b" : "#ff4040",
+          }}
+        />
+      </div>
+      <span>
+        {s.knockedOut ? "KO" : s.weapon ? `${s.weapon} ${s.ammo ?? "∞"}` : ""}
+      </span>
+    </div>
   );
 }

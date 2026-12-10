@@ -2,15 +2,17 @@ import type { HedgehogActor } from "../actors/Hedgehog";
 import type { HedgeHogMode } from "../hedgehog-mode";
 import { savedPlayer } from "../state";
 import { Terrain } from "./terrain";
+import { Waves, WaveStatus } from "./waves";
 
 /**
- * The full-screen game: a title screen over a fresh map, then Hog Wars on it
- * until you quit back to the title. The map is new every time you're back.
+ * The full-screen game: a title screen over a fresh map, then a run of waves
+ * on it until you go down. Every run (and every trip back to the title) gets
+ * a new map.
  */
 
-export type ArenaPhase = "title" | "playing" | "paused";
+export type ArenaPhase = "title" | "playing" | "paused" | "over";
 
-export type ArenaSnapshot = {
+export type ArenaSnapshot = WaveStatus & {
   phase: ArenaPhase;
   /** The map: same number, same hills. */
   seed: number;
@@ -21,9 +23,9 @@ const newSeed = () => Math.floor(Math.random() * 100000);
 export class Arena {
   private terrain: Terrain;
   private player: HedgehogActor;
+  private waves?: Waves;
   private snapshot: ArenaSnapshot;
   private listeners = new Set<() => void>();
-  private off: () => void;
 
   constructor(private game: HedgeHogMode) {
     this.terrain = this.buildTerrain(newSeed());
@@ -37,14 +39,13 @@ export class Arena {
       ai_enabled: false,
     });
     this.dropPlayerIn();
-    this.snapshot = { phase: "title", seed: this.terrain.seed };
-    // The HUD's ceasefire (and anything else that stops it) means back to the
-    // title screen.
-    this.off = game.events.on("hogwars", ({ active }) => {
-      if (!active && this.snapshot.phase !== "title") {
-        this.toTitle();
-      }
-    });
+    this.snapshot = {
+      phase: "title",
+      seed: this.terrain.seed,
+      wave: 1,
+      knockouts: 0,
+      between: false,
+    };
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -54,12 +55,19 @@ export class Arena {
 
   getSnapshot = (): ArenaSnapshot => this.snapshot;
 
+  /** From the title screen: wave 1. */
   start(): void {
     if (this.snapshot.phase !== "title") {
       return;
     }
-    this.set({ phase: "playing" });
-    void this.game.startHogWars();
+    const waves = new Waves(
+      this.game,
+      () => this.set(waves.status),
+      () => this.set({ phase: "over" })
+    );
+    this.waves = waves;
+    this.set({ phase: "playing", ...waves.status });
+    void this.game.startHogWars(waves.rules);
   }
 
   togglePause(): void {
@@ -72,10 +80,20 @@ export class Arena {
     }
   }
 
-  /** Back to the title screen (the hogwars event does the rest). */
-  quit(): void {
+  /** Straight into another run, on a new map. */
+  again(): void {
+    this.toTitle();
+    this.start();
+  }
+
+  /** End the run (if there is one) and back to the title, on a new map. */
+  toTitle(): void {
     this.game.resume();
-    this.game.stopHogWars({ words: ["gg. the hills will remember this."] });
+    this.waves?.stop();
+    this.waves = undefined;
+    this.game.stopHogWars({ words: [] });
+    this.set({ phase: "title" });
+    this.reroll();
   }
 
   /** Another map, from the title screen. */
@@ -89,13 +107,8 @@ export class Arena {
   }
 
   destroy(): void {
-    this.off();
+    this.waves?.stop();
     this.listeners.clear();
-  }
-
-  private toTitle(): void {
-    this.set({ phase: "title" });
-    this.reroll();
   }
 
   private buildTerrain(seed: number): Terrain {

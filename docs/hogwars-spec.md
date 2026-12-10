@@ -173,10 +173,16 @@ It rains money. The hogs chase it with P2's path follower.
 - [x] **Title and pause screens:** `the-game`'s logo, sky and clouds (shrunk to their real pixel
       size: 13KB, from 1.7MB), beige pixel panels. Start, a new map, esc to pause, quit to the
       title for a fresh map.
+- [x] **Waves:** wave n is n + 1 bots (up to 12), and they're all after you. Nobody respawns.
+      Clear a wave ("competition squashed.") and the next drops in 4s later, with a WAVE n banner.
+      The HUD (top left) shows the wave, your knockouts, health and weapon. Hog Wars runs the fight;
+      the arena gives it rules (`HogWarsRules`: how many bots, who respawns, who bots go after).
+- [x] **Game over:** you go down, the screen dims, `the-game`'s GAME OVER rises: the wave you
+      reached, your knockouts, and an epitaph. Again (a new map, straight in) or back to the title.
+      Every run starts clean, on a new map.
 - **Floating platforms** move on the clock and carry whatever is riding them.
-- **Waves** with a clean reset.
-- **Game over** (with the waves), using `the-game`'s GAME OVER art, and a HUD in the arena's
-  style.
+- **Tuning:** an idle player lasts about 20s of wave 1. Waves only grow in size; giants, skill
+  and pickups could ramp too.
 - **Audio:** a small WebAudio player with assets compressed and loaded from `assetsUrl`. The
   font is bundled, not loaded from Google.
 - An e2e CSP route for the arena.

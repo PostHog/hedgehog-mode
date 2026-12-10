@@ -39,7 +39,7 @@ import { GameClock } from "./misc/clock";
 import { Navigator } from "./ai/navigator";
 import { EventBus, GameEvents } from "./misc/events";
 import type { HogWars } from "./hogwars";
-import type { HogWarsStopOptions } from "./hogwars/session";
+import type { HogWarsRules, HogWarsStopOptions } from "./hogwars/session";
 import { Hundy } from "./hundy";
 
 // A frame longer than this (a backgrounded tab, a breakpoint) advances game
@@ -292,7 +292,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
     return el;
   }
 
-  async startHogWars(): Promise<HogWars | undefined> {
+  async startHogWars(rules?: HogWarsRules): Promise<HogWars | undefined> {
     this.hundy?.end();
     if (!this.hogwars) {
       const { startHogWars } = await import("./hogwars");
@@ -300,7 +300,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
       if (this.destroyed || this.hogwars) {
         return this.hogwars;
       }
-      this.hogwars = startHogWars(this);
+      this.hogwars = startHogWars(this, rules);
       // It owns the mouse, so it has to sit above the page's own layers.
       this.ref?.classList.add("GameContainer--hogwars");
       this.events.emit("hogwars", this.hogwars.status);

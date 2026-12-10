@@ -90,6 +90,7 @@ export class ShovedElement implements GameElement {
     transition: string;
     willChange: string;
     opacity: string;
+    animation: string;
   };
 
   /**
@@ -157,6 +158,14 @@ export class ShovedElement implements GameElement {
     impulse: Matter.Vector,
     spin: number
   ) {
+    const animation = ref.style.animation;
+    // A host animation on translate (a badge bobbing about, say) beats inline
+    // styles, so it would pin the element where it is while it spins. Stop
+    // it for the tumble, and measure the element where that leaves it.
+    if (ref.getAnimations?.().length) {
+      ref.style.animation = "none";
+      rect = ref.getBoundingClientRect();
+    }
     this.scroller = scrollParentOf(ref);
     const scroll = scrollOffsetOf(this.scroller);
     this.anchor = {
@@ -172,6 +181,7 @@ export class ShovedElement implements GameElement {
       transition: ref.style.transition,
       willChange: ref.style.willChange,
       opacity: ref.style.opacity,
+      animation,
     };
     this.baseOpacity = parseFloat(getComputedStyle(ref).opacity) || 1;
     // Host transitions would fight our movement properties every frame.
@@ -282,6 +292,7 @@ export class ShovedElement implements GameElement {
     this.ref.style.transition = this.originalStyles.transition;
     this.ref.style.willChange = this.originalStyles.willChange;
     this.ref.style.opacity = this.originalStyles.opacity;
+    this.ref.style.animation = this.originalStyles.animation;
     SHOVED_BY_ELEMENT.delete(this.ref);
     TOTAL_SHOVED--;
   }

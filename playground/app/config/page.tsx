@@ -1,12 +1,14 @@
 "use client";
 
 import {
-  HedgehogActorOptions,
-  getRandomAccessoryCombo,
-  HedgehogActorColorOptions,
   HedgehogCustomization,
   HedgehogModeRendererContent,
 } from "@posthog/hedgehog-mode";
+import {
+  HedgehogActorOptions,
+  getRandomAccessoryCombo,
+  HedgehogActorColorOptions,
+} from "@posthog/hedgehog-mode/config";
 import { sample } from "lodash";
 import { useState } from "react";
 

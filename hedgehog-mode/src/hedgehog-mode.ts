@@ -29,7 +29,7 @@ import {
   HedgehogActorAccessoryOption,
   HedgehogActorColorOption,
   HedgehogActorOptions,
-} from "./actors/hedgehog/config";
+} from "./config";
 import { GameStateManager } from "./state";
 import { uniqueId } from "./misc/utils";
 import { HedgehogGhostActor } from "./actors/Ghost";
@@ -64,7 +64,7 @@ export type {
   HedgehogActorAccessoryInfo,
   HedgehogActorAccessory,
   HedgehogActorWornAccessory,
-} from "./actors/hedgehog/config";
+} from "./config";
 export {
   HedgehogActorColorOptions,
   getRandomAccessoryCombo,
@@ -76,7 +76,7 @@ export {
   HedgehogActorFlags,
   searchFlags,
   HedgehogActorAccessories,
-} from "./actors/hedgehog/config";
+} from "./config";
 
 export type * from "./types";
 
@@ -632,6 +632,15 @@ export class HedgeHogMode implements HedgehogModeInterface {
         const rect = box.getBoundingClientRect();
 
         if (minWidth && rect.width < minWidth) {
+          return false;
+        }
+        // Faded out or hidden (a tab you're not on, say): nothing to stand on.
+        if (
+          box.checkVisibility?.({
+            opacityProperty: true,
+            visibilityProperty: true,
+          }) === false
+        ) {
           return false;
         }
 

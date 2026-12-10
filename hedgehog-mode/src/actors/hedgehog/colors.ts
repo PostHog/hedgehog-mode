@@ -1,5 +1,5 @@
 import { ColorMatrixFilter } from "pixi.js";
-import { HedgehogActorColorOption } from "./config";
+import { HedgehogActorColorOption } from "../../config";
 import { ACCESSORY_BASE_MATRIX } from "./accessory-colors";
 
 /**

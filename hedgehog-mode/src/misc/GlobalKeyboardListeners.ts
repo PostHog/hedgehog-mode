@@ -1,10 +1,7 @@
 import { range, sample, uniqueId } from "./utils";
 import { normalizeEventKey } from "./keyboard";
 import { HedgehogModeInterface } from "../types";
-import {
-  getRandomAccessoryCombo,
-  HedgehogActorColorOptions,
-} from "../actors/hedgehog/config";
+import { getRandomAccessoryCombo, HedgehogActorColorOptions } from "../config";
 import { ShovedElement } from "../items/ShovedElement";
 
 export class GlobalKeyboardListeners {

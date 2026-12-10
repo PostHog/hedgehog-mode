@@ -158,7 +158,8 @@ function run(
   goal: { x: number; y: number },
   steps = 900,
   // Rebuild the graph every step, like a page that's scrolling.
-  rebuild = false
+  rebuild = false,
+  lane = 0.5
 ) {
   const engine = world(surfaces, 2000);
   let graph = buildNavGraph(surfaces, MOTION);
@@ -167,7 +168,7 @@ function run(
     hog.beforeStep();
     Matter.Engine.update(engine, STEP_MS);
   }
-  const follower = new PathFollower();
+  const follower = new PathFollower(lane);
   follower.goTo(graph, hog, goal);
   const planned = follower.path.map((m) => m.kind);
   for (let i = 0; i < steps && follower.status === "moving"; i++) {
@@ -215,13 +216,19 @@ describe("following a path, in real physics", () => {
   });
 
   it("climbs two levels with a jump and a double jump, and comes back down", () => {
-    const up = run(
-      [ground, low, high],
-      { x: 100, surface: ground },
-      { x: 500, y: 380 }
-    );
-    expect(up.planned).toEqual(["jump", "double"]);
-    expect(up).toMatchObject({ status: "arrived", on: 2 });
+    // From either end of its lane.
+    for (const lane of [0, 0.5, 1]) {
+      const up = run(
+        [ground, low, high],
+        { x: 100, surface: ground },
+        { x: 500, y: 380 },
+        900,
+        false,
+        lane
+      );
+      expect(up.planned).toEqual(["jump", "double"]);
+      expect(up, `lane ${lane}`).toMatchObject({ status: "arrived", on: 2 });
+    }
 
     const down = run(
       [ground, low, high],
@@ -270,6 +277,8 @@ describe("following a path, in real physics", () => {
 
   it("can make every move the graph says it can (random pairs)", () => {
     const random = rng(7);
+    // Its own, so the surfaces drawn don't depend on it.
+    const lanes = rng(11);
     const failures: string[] = [];
     let tried = 0;
     while (tried < 120) {
@@ -290,7 +299,10 @@ describe("following a path, in real physics", () => {
       const result = run(
         [a, b],
         { x: start, surface: a },
-        { x: move.land, y: b.y }
+        { x: move.land, y: b.y },
+        900,
+        false,
+        lanes()
       );
       if (result.status !== "arrived" || result.on !== 1) {
         failures.push(

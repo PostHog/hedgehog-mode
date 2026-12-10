@@ -19,7 +19,7 @@ import {
   searchFlags,
   toAccessory,
   wornAccessories,
-} from "../../actors/hedgehog/config";
+} from "../../config";
 
 import type { HedgeHogMode } from "../../hedgehog-mode";
 import { HedgehogProfileImage } from "../HedgehogStatic";

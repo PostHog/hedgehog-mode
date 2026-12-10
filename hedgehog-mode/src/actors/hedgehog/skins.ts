@@ -8,7 +8,7 @@ import {
   PigAbility,
   SpiderHogAbility,
 } from "./abilities";
-import { HedgehogActorSkinOption } from "./config";
+import { HedgehogActorSkinOption } from "../../config";
 
 type BodyTuning = Pick<
   Matter.IBodyDefinition,

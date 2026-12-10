@@ -4,7 +4,7 @@ import {
   getRandomAccessoryCombo,
   HedgehogActorColorOptions,
   HedgehogActorSkinOption,
-} from "../actors/hedgehog/config";
+} from "../config";
 import { FlameActor } from "../items/Flame";
 import { ShovedElement } from "../items/ShovedElement";
 import { sample, uniqueId } from "../misc/utils";

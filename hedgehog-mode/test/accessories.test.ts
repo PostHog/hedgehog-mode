@@ -1,4 +1,4 @@
-import { toAccessory, wornAccessories } from "../src/actors/hedgehog/config";
+import { toAccessory, wornAccessories } from "../src/config";
 
 describe("accessories", () => {
   it("reads plain ids and objects alike, and drops junk from storage", () => {

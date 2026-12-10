@@ -1,12 +1,14 @@
 "use client";
 import {
-  HedgehogActorColorOptions,
-  HedgehogActorSkinOptions,
-  getRandomAccessoryCombo,
   HedgehogModeRenderer,
   HedgeHogMode,
   type HedgehogActor,
 } from "@posthog/hedgehog-mode";
+import {
+  HedgehogActorColorOptions,
+  HedgehogActorSkinOptions,
+  getRandomAccessoryCombo,
+} from "@posthog/hedgehog-mode/config";
 import { LandingPage } from "../components/LandingPage";
 import { sample, uniqueId } from "lodash";
 import { useEffect, useState } from "react";

@@ -80,6 +80,23 @@ import { HedgehogCustomization } from "@posthog/hedgehog-mode";
 <HedgehogCustomization game={game} config={config} setConfig={setConfig} />;
 ```
 
+### Just the options, no engine
+
+Option lists, the flag registry and the `HedgehogActorOptions` type also live
+at `@posthog/hedgehog-mode/config`, which imports nothing: no pixi, no React,
+no physics. Use it for settings screens, stories, validation or schema
+generation, and keep the engine behind a lazy `import()`.
+
+```ts
+import {
+  HedgehogActorColorOptions,
+  HedgehogActorSkinOptions,
+  type HedgehogActorOptions,
+} from "@posthog/hedgehog-mode/config";
+```
+
+The root entry re-exports all of it, so existing imports keep working.
+
 ---
 
 ## Controls

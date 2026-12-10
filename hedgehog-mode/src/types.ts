@@ -7,7 +7,7 @@ import {
   HedgehogActorAccessoryOption,
   HedgehogActorColorOption,
   HedgehogActorOptions,
-} from "./actors/hedgehog/config";
+} from "./config";
 import type { GameStateManager } from "./state";
 import { HedgehogGhostActor } from "./actors/Ghost";
 import { Accessory } from "./items/Accessory";
@@ -19,7 +19,7 @@ import type { HogWarsRules, HogWarsStopOptions } from "./hogwars/session";
 import type { Hundy } from "./hundy";
 import type { HogWarsDifficulty } from "./hogwars/difficulty";
 
-export type { HedgehogActor, HedgehogActorOptions };
+export type { HedgehogActor };
 
 export type UpdateTicker = {
   deltaMS: number;

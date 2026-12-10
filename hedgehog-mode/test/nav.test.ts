@@ -44,6 +44,15 @@ describe("nav graph", () => {
     expect(move(0, 3)).toBeUndefined();
   });
 
+  it("lets a jump up slide anywhere under the platform, so hogs don't queue", () => {
+    const up = move(0, 1)!;
+    const [lo, hi] = up.slide!;
+    expect(up.takeoff + lo).toBeCloseTo(low.left + 8);
+    expect(up.takeoff + hi).toBeCloseTo(low.right - 8);
+    // Off an end, it's that end or nothing.
+    expect(move(1, 0)!.slide).toBeUndefined();
+  });
+
   it("drops off an end, landing clear of where it came from", () => {
     const down = move(1, 0)!;
     expect(down.kind).toBe("drop");

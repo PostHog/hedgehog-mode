@@ -508,6 +508,12 @@ export class HedgeHogMode implements HedgehogModeInterface {
     window.addEventListener(
       "pointerdown",
       (event) => {
+        // In an iframe (posthog.com's HogWars page) a click is what brings
+        // the keyboard in here, and the buttons and the canvas both
+        // preventDefault that away. So the hog never hears a key: take it.
+        if (!document.hasFocus()) {
+          window.focus();
+        }
         // Mid-fight a click is a shot, not a grab.
         if (this.hogwars || this.paused) {
           return;

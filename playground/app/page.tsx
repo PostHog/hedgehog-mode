@@ -10,6 +10,7 @@ import {
   getRandomAccessoryCombo,
 } from "@posthog/hedgehog-mode/config";
 import { LandingPage } from "../components/LandingPage";
+import { trackGameEvent } from "../analytics";
 import { sample, uniqueId } from "lodash";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -98,6 +99,7 @@ export default function Home() {
         <HedgehogModeRenderer
           config={{
             assetsUrl: "/assets",
+            onEvent: trackGameEvent,
             platforms: {
               // Every bordered letter, card and button on the landing page.
               selector: ".border",

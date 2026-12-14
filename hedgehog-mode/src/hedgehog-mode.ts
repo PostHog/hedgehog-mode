@@ -37,7 +37,7 @@ import { Accessory } from "./items/Accessory";
 import { guardMissingUniforms } from "./misc/uniformSync";
 import { GameClock } from "./misc/clock";
 import { Navigator } from "./ai/navigator";
-import { EventBus, GameEvents } from "./misc/events";
+import { EventBus, GameEvent, GameEvents } from "./misc/events";
 import type { HogWars } from "./hogwars";
 import type { HogWarsRules, HogWarsStopOptions } from "./hogwars/session";
 import { Hundy } from "./hundy";
@@ -97,7 +97,9 @@ export class HedgeHogMode implements HedgehogModeInterface {
   stateManager?: GameStateManager;
   syncPlatformsInterval?: NodeJS.Timeout;
   clock = new GameClock();
-  events = new EventBus<GameEvents>();
+  events = new EventBus<GameEvents>((type, payload) =>
+    this.options.onEvent?.({ type, payload } as GameEvent, this)
+  );
   nav: Navigator = new Navigator(this);
   hogwars?: HogWars;
   hundy?: Hundy;
@@ -241,8 +243,12 @@ export class HedgeHogMode implements HedgehogModeInterface {
 
   /** The Matter debug renderer and the AI layer (also ctrl+d five times). */
   setDebugging(enabled: boolean): void {
+    // render() re-applies it: only a change is news.
+    const changed = enabled !== this.isDebugging;
     this.isDebugging = enabled;
-    this.events.emit("debug", { on: enabled });
+    if (changed) {
+      this.events.emit("debug", { on: enabled });
+    }
     if (!this.debugRender || this.destroyed) {
       return;
     }
@@ -280,6 +286,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
       }
     );
     this.spawnActor(actor);
+    this.events.emit("spawn", { hog: actor });
     return actor;
   }
 

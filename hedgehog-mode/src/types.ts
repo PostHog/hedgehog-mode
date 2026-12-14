@@ -13,7 +13,7 @@ import { HedgehogGhostActor } from "./actors/Ghost";
 import { Accessory } from "./items/Accessory";
 import type { GameClock } from "./misc/clock";
 import type { Navigator } from "./ai/navigator";
-import type { EventBus, GameEvents } from "./misc/events";
+import type { EventBus, GameEvent, GameEvents } from "./misc/events";
 import type { HogWars } from "./hogwars";
 import type { HogWarsRules, HogWarsStopOptions } from "./hogwars/session";
 import type { Hundy } from "./hundy";
@@ -73,6 +73,12 @@ export type HedgehogModeConfig = {
   // origins and syncs across windows, sessions and even devices.
   onStateChange?: (state: HedgehogModeGameState) => void;
   onQuit?: (game: HedgehogModeInterface) => void;
+  /**
+   * Hears everything the game announces (see GameEvents): for analytics, say.
+   * The full-screen game opened from this config reports here too, so check
+   * `game.options.arena` to tell them apart.
+   */
+  onEvent?: (event: GameEvent, game: HedgehogModeInterface) => void;
   /**
    * The full-screen game (see `HogWarsArena`, which sets it): no page
    * platforms, ground, friends or cheats, and the canvas always takes the

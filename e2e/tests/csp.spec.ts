@@ -201,7 +201,7 @@ for (const route of ROUTES) {
 // lazy chunk, terrain and platforms redrawn as they're blown up, images, and sound (fetched
 // and decoded, plus an <audio> for the music).
 test.describe("the arena (HogWarsArena), extension build, MV3", () => {
-  test("boots, starts and fights with unsafe-eval forbidden", async ({
+  test("boots, starts and fights (in a monsoon) with unsafe-eval forbidden", async ({
     page,
   }) => {
     const failures = collectFailures(page);
@@ -246,6 +246,11 @@ test.describe("the arena (HogWarsArena), extension build, MV3", () => {
     expect(canvas, "the arena produced no canvas").not.toBeNull();
     expect(canvas!.width).toBeGreaterThan(0);
     expect(canvas!.contextLost).toBe(false);
+
+    // The Monsoon mod (on by default) runs too: call the storm in, so the rain, puddles,
+    // lightning and the rest of it are drawing for the frames below.
+    await page.keyboard.type("monsoon");
+    await expect(arena.getByText("downpour")).toBeVisible();
 
     // Let the countdown run out and the bots come; fire into the ground meanwhile, which
     // digs craters (the terrain redraws).

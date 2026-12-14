@@ -11,6 +11,8 @@ import type { HedgehogModeConfig } from "../types";
 import { HedgehogModeUI } from "../ui/GameUI";
 import { useHogWars } from "../ui/components/HogWarsHUD";
 import { sample } from "../misc/utils";
+import type { RunningMod } from "../mods";
+import { MOD_IDS, ModId } from "../mods/settings";
 import { Arena, ArenaSnapshot } from "./arena";
 import { arenaStyles } from "./styles";
 
@@ -30,6 +32,7 @@ const TITLE: ArenaSnapshot = {
   phase: "title",
   seed: 0,
   muted: false,
+  mods: { monsoon: false },
   wave: 1,
   knockouts: 0,
   between: false,
@@ -175,8 +178,10 @@ export default function ArenaView({
           <TitleScreen
             assets={assets}
             seed={snapshot.seed}
+            mods={snapshot.mods}
             onStart={() => arena.start()}
             onReroll={() => arena.reroll()}
+            onToggleMod={(id) => arena.toggleMod(id)}
             onLeave={leave}
           />
         )}
@@ -197,7 +202,7 @@ export default function ArenaView({
           </div>
         )}
         {game && arena && snapshot.phase !== "title" && (
-          <WaveHUD game={game} snapshot={snapshot} />
+          <WaveHUD game={game} snapshot={snapshot} mods={arena.mods} />
         )}
         {arena &&
           snapshot.phase === "over" && (
@@ -264,14 +269,18 @@ export default function ArenaView({
 function TitleScreen({
   assets,
   seed,
+  mods,
   onStart,
   onReroll,
+  onToggleMod,
   onLeave,
 }: {
   assets: string;
   seed: number;
+  mods: ArenaSnapshot["mods"];
   onStart: () => void;
   onReroll: () => void;
+  onToggleMod: (id: ModId) => void;
   onLeave?: () => void;
 }) {
   return (
@@ -318,6 +327,13 @@ function TitleScreen({
             back to the page
           </ArenaButton>
         )}
+      </div>
+      <div className="ArenaButtons">
+        {MOD_IDS.map((id) => (
+          <ArenaButton key={id} quiet onClick={() => onToggleMod(id)}>
+            {id} mod: {mods[id] ? "on" : "off"}
+          </ArenaButton>
+        ))}
       </div>
       <div className="ArenaSmall">map #{seed}</div>
     </div>
@@ -377,9 +393,11 @@ function Epitaph() {
 function WaveHUD({
   game,
   snapshot,
+  mods,
 }: {
   game: HedgeHogMode;
   snapshot: ArenaSnapshot;
+  mods: readonly RunningMod[];
 }) {
   const session = useHogWars(game);
   return (
@@ -392,6 +410,14 @@ function WaveHUD({
           </span>
         </div>
         {session && <Vitals session={session} />}
+        {mods.map(
+          (mod, i) =>
+            mod.hud && (
+              <div key={i} className="ArenaHUD__row">
+                {mod.hud()}
+              </div>
+            )
+        )}
       </div>
       {/* Keyed on the wave, so each new one plays the animation. Wave 1
           has the countdown instead. */}

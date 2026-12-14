@@ -18,7 +18,8 @@ const ease = (t: number) => 1 - (1 - t) ** 3;
 
 export class GameOverSequence implements GameElement {
   isInteractive = false;
-  private layer = new Container();
+  // Over the mods' layers too (see Arena).
+  private layer = new Container({ zIndex: 2 });
   private overlay = new Graphics().rect(0, 0, 1, 1).fill(0x000000);
   private hog: AnimatedSprite;
   private from: { x: number; y: number };
@@ -51,7 +52,10 @@ export class GameOverSequence implements GameElement {
   }
 
   update(): void {
-    // Stay on top of anything added since (a ghost, a flame, a crater's dirt).
+    // Stay on top of anything added since (a ghost, a flame, a crater's
+    // dirt). The zIndex keeps it over the mods' layers when the stage sorts,
+    // but moving a child to the end (as Hog Wars' health bars do every frame)
+    // doesn't make pixi sort again.
     const { stage, screen } = this.game.app;
     if (stage.children[stage.children.length - 1] !== this.layer) {
       stage.addChild(this.layer);

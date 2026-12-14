@@ -237,6 +237,13 @@ export const styles = `
     gap: var(--spacing-xs);
   }
 
+  /* A mod's line in the HUD (the page's, or the arena's). */
+  .ModHud {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
   .HogWarsHUD__health {
     flex: 1;
     height: 10px;

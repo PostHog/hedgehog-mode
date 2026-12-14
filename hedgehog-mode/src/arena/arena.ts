@@ -1,6 +1,8 @@
 import type { HedgehogActor } from "../actors/Hedgehog";
 import type { HedgeHogMode } from "../hedgehog-mode";
 import type { ArenaRun } from "../misc/events";
+import { ModRunner, RunningMod } from "../mods";
+import { MOD_IDS, ModId, modOn, setModOn } from "../mods/settings";
 import { savedPlayer } from "../state";
 import { ArenaAudio } from "./audio";
 import { FADE_MS, GameOverSequence } from "./gameover";
@@ -20,6 +22,8 @@ export type ArenaSnapshot = WaveStatus & {
   /** The map: same number, same hills. */
   seed: number;
   muted: boolean;
+  /** Which mods are on (see mods/), by id. */
+  mods: Record<ModId, boolean>;
 };
 
 const newSeed = () => Math.floor(Math.random() * 100000);
@@ -41,9 +45,20 @@ export class Arena {
   private resizing?: ReturnType<typeof setTimeout>;
   private gameOver?: GameOverSequence;
   private gameOverAt?: ReturnType<typeof setTimeout>;
+  private runner: ModRunner;
 
   constructor(private game: HedgeHogMode) {
     this.audio = new ArenaAudio(game, game.options.assetsUrl);
+    this.runner = new ModRunner(
+      game,
+      () => this.audio.output,
+      // Typing "monsoon" pressed m (mute) on the way: put the sound back.
+      (word) => {
+        if ([...word].filter((c) => c === "m").length % 2) {
+          this.toggleMute();
+        }
+      }
+    );
     this.terrain = this.buildTerrain(newSeed());
     this.player = game.spawnHedgehog({
       ...savedPlayer(game.options),
@@ -60,6 +75,10 @@ export class Arena {
       phase: "title",
       seed: this.terrain.seed,
       muted: false,
+      mods: Object.fromEntries(MOD_IDS.map((id) => [id, modOn(id)])) as Record<
+        ModId,
+        boolean
+      >,
       wave: 1,
       knockouts: 0,
       between: false,
@@ -93,9 +112,22 @@ export class Arena {
       () => this.playerDown()
     );
     this.waves = waves;
+    this.runner.start(this.terrain);
     this.set({ phase: "playing", ...waves.status });
     this.report("start");
     void this.game.startHogWars(waves.rules);
+  }
+
+  /** The mods running this run, for the HUD. */
+  get mods(): readonly RunningMod[] {
+    return this.runner.mods;
+  }
+
+  /** On the title screen: a mod on or off, from the next run (and saved). */
+  toggleMod(id: ModId): void {
+    const on = !this.snapshot.mods[id];
+    setModOn(id, on);
+    this.set({ mods: { ...this.snapshot.mods, [id]: on } });
   }
 
   togglePause(): void {
@@ -133,6 +165,7 @@ export class Arena {
     }
     this.game.resume();
     this.audio.hold(false);
+    this.runner.stop();
     this.waves?.stop();
     this.waves = undefined;
     this.game.stopHogWars({ words: [] });
@@ -183,6 +216,7 @@ export class Arena {
     window.removeEventListener("resize", this.onResize);
     clearTimeout(this.resizing);
     this.waves?.stop();
+    this.runner.destroy();
     this.audio.destroy();
     this.listeners.clear();
   }

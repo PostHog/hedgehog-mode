@@ -6,6 +6,7 @@ import {
   HogWarsDifficulty,
 } from "../../hogwars/difficulty";
 import { Button } from "./Button";
+import { MOD_IDS, modOn } from "../../mods/settings";
 
 /** The running Hog Wars session, if any. Type-only import: no chunk pulled in. */
 export function useHogWars(game: HedgeHogMode): HogWars | undefined {
@@ -95,6 +96,14 @@ function Scoreboard({
           )
         )}
       </div>
+      {session.mods.map(
+        (mod, i) =>
+          mod.hud && (
+            <div key={i} className="HogWarsHUD__row">
+              {mod.hud()}
+            </div>
+          )
+      )}
       {s.leaderboard.length > 0 && (
         <ol className="HogWarsHUD__leaders">
           {s.leaderboard.map((line) => (
@@ -117,6 +126,18 @@ function Scoreboard({
             </Button>
           )
         )}
+      </div>
+      <div className="HogWarsHUD__buttons">
+        {MOD_IDS.map((id) => (
+          <Button
+            key={id}
+            active={modOn(id)}
+            title={`the ${id} mod`}
+            onClick={() => session.setMod(id, !modOn(id))}
+          >
+            {id} {modOn(id) ? "on" : "off"}
+          </Button>
+        ))}
       </div>
       <div className="HogWarsHUD__buttons">
         <Button

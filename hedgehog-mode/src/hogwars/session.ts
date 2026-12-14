@@ -38,6 +38,8 @@ export type HogWarsRules = {
 import type { Vec } from "./aim";
 import { HOG_WARS_DIFFICULTIES, HogWarsDifficulty } from "./difficulty";
 import { SoundEffects } from "./sounds";
+import { ModRunner, RunningMod } from "../mods";
+import { ModId, setModOn } from "../mods/settings";
 import { Brain, SKILLS } from "./brain";
 import { popText } from "../misc/popText";
 import { solidPlatforms } from "../items/SyncedPlatform";
@@ -165,8 +167,9 @@ export class HogWars implements GameElement {
   private countdown?: number;
   private level: HogWarsDifficulty;
   private nextBotAt: number;
-  // On a page only: the arena brings its own (see arena/audio).
+  // On a page only: the arena brings its own (see arena/audio, arena/arena).
   private sounds?: SoundEffects;
+  private modRunner?: ModRunner;
 
   constructor(
     readonly game: HedgehogModeInterface,
@@ -183,6 +186,8 @@ export class HogWars implements GameElement {
         // Started by a click or a typed "hogwars": the browser allows it.
         this.sounds.start();
       }
+      this.modRunner = new ModRunner(game, () => this.sounds?.output);
+      this.modRunner.start();
     }
     this.nextBotAt = game.clock.now + FIRST_BOT_MS;
     this.snapshot = this.buildSnapshot();
@@ -271,6 +276,18 @@ export class HogWars implements GameElement {
     this.changed();
   }
 
+  /** The mods running in this fight (on a page), for the HUD. */
+  get mods(): readonly RunningMod[] {
+    return this.modRunner?.mods ?? [];
+  }
+
+  /** A mod on or off, here and now (on a page), and from now on. */
+  setMod(id: ModId, on: boolean): void {
+    setModOn(id, on);
+    this.modRunner?.start();
+    this.changed();
+  }
+
   get sound(): boolean {
     return !!this.sounds && !this.sounds.muted;
   }
@@ -305,6 +322,12 @@ export class HogWars implements GameElement {
 
   maxHealthOf(hog: HedgehogActor): number {
     return hog.isGiant ? GIANT.health : HEDGEHOG_MAX_HEALTH;
+  }
+
+  /** Up to full health, and no further. */
+  heal(hog: HedgehogActor, amount: number): void {
+    hog.health = Math.min(this.maxHealthOf(hog), hog.health + amount);
+    this.changed();
   }
 
   /** What a hog holds when it has nothing better: what it spawns with. */
@@ -444,7 +467,7 @@ export class HogWars implements GameElement {
       if (hog.health >= this.maxHealthOf(hog)) {
         return false;
       }
-      hog.health = Math.min(this.maxHealthOf(hog), hog.health + PIZZA_HEALS);
+      this.heal(hog, PIZZA_HEALS);
       popText(this.game, at, "+pizza", 0x7ed957);
     } else {
       this.equip(hog, pickup.kind);
@@ -498,6 +521,7 @@ export class HogWars implements GameElement {
     this.stopped = true;
     this.teardown.forEach((fn) => fn());
     this.sounds?.destroy();
+    this.modRunner?.destroy();
     if (this.slowMo) {
       this.game.setSpeed(this.slowMo.from);
       this.slowMo = undefined;

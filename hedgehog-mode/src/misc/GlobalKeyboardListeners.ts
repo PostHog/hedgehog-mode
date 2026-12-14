@@ -5,7 +5,10 @@ import { getRandomAccessoryCombo, HedgehogActorColorOptions } from "../config";
 import { ShovedElement } from "../items/ShovedElement";
 
 export class GlobalKeyboardListeners {
-  constructor(private game: HedgehogModeInterface) {
+  constructor(
+    private game: HedgehogModeInterface,
+    private signal?: AbortSignal
+  ) {
     this.setupKeyboardListeners();
   }
 
@@ -22,6 +25,8 @@ export class GlobalKeyboardListeners {
 
     const secretMap: {
       keys: string[];
+      /** For the cheat event, when the keys don't spell it. */
+      name?: string;
       action: () => void;
     }[] = [
       {
@@ -32,6 +37,14 @@ export class GlobalKeyboardListeners {
             await new Promise((r) => setTimeout(r, 100));
           }
         },
+      },
+      {
+        keys: ["h", "o", "g", "w", "a", "r", "s"],
+        action: () => void this.game.toggleHogWars(),
+      },
+      {
+        keys: ["h", "u", "n", "d", "y"],
+        action: () => this.game.startHundy(),
       },
       {
         keys: ["s", "p", "a", "w", "n"],
@@ -46,7 +59,8 @@ export class GlobalKeyboardListeners {
         action: () => {
           const hedgehog = this.game.getPlayableHedgehog();
 
-          if (hedgehog?.options.skin !== "hogzilla") {
+          // In Hog Wars `f` is the trigger: holding it shouldn't set you alight.
+          if (!this.game.hogwars && hedgehog?.options.skin !== "hogzilla") {
             hedgehog?.setOnFire();
           }
         },
@@ -192,7 +206,7 @@ export class GlobalKeyboardListeners {
         },
       },
       {
-        // konami code
+        name: "konami",
         keys: [
           "arrowup",
           "arrowup",
@@ -232,6 +246,10 @@ export class GlobalKeyboardListeners {
     ];
 
     const keyDownListener = (e: KeyboardEvent): void => {
+      // Paused under the full-screen game: what's typed there is for it.
+      if (this.game.isPaused) {
+        return;
+      }
       const key = normalizeEventKey(e);
       if (!key) {
         return;
@@ -247,12 +265,17 @@ export class GlobalKeyboardListeners {
           lastKeys.slice(-secret.keys.length).join("") === secret.keys.join("")
         ) {
           secret.action();
+          this.game.events.emit("cheat", {
+            code: secret.name ?? secret.keys.join(""),
+          });
           lastKeys.splice(-secret.keys.length);
         }
       });
     };
 
-    window.addEventListener("keydown", keyDownListener);
+    window.addEventListener("keydown", keyDownListener, {
+      signal: this.signal,
+    });
 
     return () => {
       window.removeEventListener("keydown", keyDownListener);

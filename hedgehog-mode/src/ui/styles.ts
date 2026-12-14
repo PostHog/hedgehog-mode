@@ -1,3 +1,5 @@
+import { STEP_CORNERS } from "./pixel";
+
 export const styles = `
   :host {
     --color-text: #222;
@@ -34,6 +36,15 @@ export const styles = `
     position: fixed;
     inset: 0;
     z-index: 1;
+  }
+
+  /* Hog Wars owns the mouse: above sticky navs and the like, UI on top. */
+  .GameContainer--hogwars {
+    z-index: 2147483000;
+  }
+
+  .GameContainer--hogwars ~ .GameUI {
+    z-index: 2147483001;
   }
 
   .GameContainer--hovering {
@@ -92,6 +103,174 @@ export const styles = `
     display: none;
   }
 
+  /* The countdown: huge letters over whatever page this is, never in the way. */
+  .HogWarsCountdown {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    /* Over the speech bubbles (z 3): this is the big moment. */
+    z-index: 4;
+    font-family: var(--font-family);
+    font-weight: 900;
+    line-height: 1;
+    color: var(--color-danger);
+  }
+
+  /* The speech bubbles' font, made heavy: monospace bold is thin at this
+     size, so a stroke in the same colour thickens it, and the black outline
+     goes behind as shadows rather than eating into the letters. On the
+     letters, not the box, so the ems are the letters' size. */
+  .HogWarsCountdown > span {
+    -webkit-text-stroke: 0.05em var(--color-danger);
+    text-shadow:
+      0.06em 0 0 #000, -0.06em 0 0 #000, 0 0.06em 0 #000, 0 -0.06em 0 #000,
+      0.045em 0.045em 0 #000, -0.045em 0.045em 0 #000,
+      0.045em -0.045em 0 #000, -0.045em -0.045em 0 #000,
+      0.11em 0.11em 0 #000;
+  }
+
+  .HogWarsCountdown__tick {
+    font-size: 40vmin;
+    opacity: 0;
+    animation: countdown-tick 1s ease-out forwards;
+  }
+
+  .HogWarsCountdown__go {
+    font-size: 16vmin;
+    letter-spacing: 0.15em;
+    /* Letter spacing trails the last letter too: even it up to stay centred. */
+    padding-left: 0.15em;
+    opacity: 0;
+    animation: countdown-go 1.5s forwards;
+  }
+
+  @keyframes countdown-tick {
+    0% { opacity: 0; transform: scale(1.6); }
+    15% { opacity: 1; transform: scale(1); }
+    60% { opacity: 1; }
+    100% { opacity: 0; transform: scale(0.85); }
+  }
+
+  /* Three flashes in 1.5s: 2 a second, under the 3/s photosensitivity line. */
+  @keyframes countdown-go {
+    0%, 16% { opacity: 1; }
+    17%, 33% { opacity: 0; }
+    34%, 50% { opacity: 1; }
+    51%, 67% { opacity: 0; }
+    68%, 84% { opacity: 1; }
+    85%, 100% { opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .HogWarsCountdown__tick,
+    .HogWarsCountdown__go {
+      animation-name: countdown-fade;
+    }
+  }
+
+  @keyframes countdown-fade {
+    0%, 60% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* the-game's beige pixel panel, like the arena's (whatever the theme). */
+  .HogWarsHUD {
+    --hud-beige: #c8a989;
+    --hud-beige-dark: #b89065;
+    --hud-brown: #593a17;
+    --hud-red: #c22324;
+
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 16px 14px;
+    background: var(--hud-beige);
+    clip-path: ${STEP_CORNERS(4)};
+    box-shadow: inset 0 -4px 0 var(--hud-beige-dark);
+    font: 13px monospace;
+    color: var(--hud-brown);
+    pointer-events: auto;
+  }
+
+  .HogWarsHUD .Button {
+    padding: 4px 8px 6px;
+    font: bold 11px monospace;
+    text-transform: uppercase;
+    color: var(--hud-brown);
+    background: var(--hud-beige-dark);
+    border: none;
+    border-radius: 0;
+    clip-path: ${STEP_CORNERS(2)};
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+  }
+
+  .HogWarsHUD .Button:hover {
+    filter: brightness(1.08);
+  }
+
+  .HogWarsHUD .Button--active {
+    color: white;
+    background: var(--hud-red);
+  }
+
+  .HogWarsHUD__tally {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--spacing-xs);
+    font-weight: bold;
+  }
+
+  .HogWarsHUD__vs {
+    color: var(--hud-red);
+  }
+
+  .HogWarsHUD__row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
+  .HogWarsHUD__health {
+    flex: 1;
+    height: 10px;
+    padding: 2px;
+    background: var(--hud-brown);
+  }
+
+  .HogWarsHUD__healthFill {
+    height: 100%;
+    transition: width 150ms;
+  }
+
+  .HogWarsHUD__difficulty,
+  .HogWarsHUD__buttons {
+    display: flex;
+    gap: 2px;
+  }
+
+  .HogWarsHUD__buttons .Button {
+    flex: 1;
+  }
+
+  .HogWarsHUD__difficulty .Button {
+    flex: 1;
+    padding: 3px 4px 5px;
+    font-size: 10px;
+  }
+
+  .HogWarsHUD__leaders {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 12px;
+  }
+
   .DialogBox {
     position: fixed;
     border: 2px solid var(--color-border);
@@ -129,6 +308,59 @@ export const styles = `
     border-bottom: 1px solid transparent;
     padding: 0 var(--spacing-xs);
   }
+  .WarMenu {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm);
+    font-family: var(--font-family);
+    color: var(--color-text);
+  }
+
+  .WarMenuTitle {
+    font-size: var(--font-size-sm);
+  }
+
+  .WarMenuOption {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+    padding: var(--spacing-sm);
+    font-family: var(--font-family);
+    font-size: var(--font-size-sm);
+    color: var(--color-text);
+    background: transparent;
+    border: 1px solid var(--color-border-light);
+    border-radius: var(--border-radius-sm);
+    cursor: pointer;
+    transition: background-color 300ms var(--transition-timing);
+  }
+
+  .WarMenuOption:hover {
+    background-color: var(--color-hover);
+    border-color: var(--color-border);
+  }
+
+  .WarMenuOption span {
+    opacity: 0.7;
+  }
+
+  .WarMenuSound {
+    align-self: flex-start;
+    padding: 0;
+    font-family: var(--font-family);
+    font-size: var(--font-size-sm);
+    color: var(--color-text);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .WarMenuSound:hover {
+    text-decoration: underline;
+  }
+
   .DialogBoxControlsLeft {
     flex: 1;
     display: flex;
@@ -222,6 +454,9 @@ export const styles = `
     position: fixed;
     left: 50%;
     bottom: 80px;
+    /* Its own width, not what's left of the screen right of its left edge: near
+       the right edge that squashed the bubble to a word per line. */
+    width: max-content;
     transform: translateX(-50%);
     z-index: 3;
     pointer-events: none;

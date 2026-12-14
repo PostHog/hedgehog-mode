@@ -1,12 +1,26 @@
+import { PathFollower } from "../../ai/follower";
+import { hedgehogMover } from "../../ai/navigator";
 import { sample } from "../../misc/utils";
 import type { HedgehogActor } from "../Hedgehog";
 
+// Give up on a visit that's taking this long (ms of game time).
+const VISIT_MS = 20000;
+// Tries at picking somewhere reachable before settling for a plain walk.
+const VISIT_TRIES = 8;
+
 export class HedgehogActorAI {
-  private actionInterval?: NodeJS.Timeout;
+  /** Walks him along planned routes. Hog Wars brains drive it too. */
+  follower = new PathFollower();
+  /** How fast he follows paths, times the usual. The hundy doubles it. */
+  pace = 1;
+  readonly mover: ReturnType<typeof hedgehogMover>;
+  private visiting = false;
+  private cancelNextAction?: () => void;
   private enabled = false;
   private possibleActions: (() => void)[] = [];
 
   constructor(private actor: HedgehogActor) {
+    this.mover = hedgehogMover(actor);
     Object.values(this.actions).forEach((action) => {
       for (let i = 0; i < action.frequency; i++) {
         this.possibleActions.push(action.act);
@@ -56,13 +70,18 @@ export class HedgehogActorAI {
       },
     },
     walk: {
-      frequency: 10,
+      frequency: 4,
       act: () => {
         const direction = sample(["left", "right"] as const);
         this.actor.setDirection(direction);
         this.actor.walkSpeed = direction === "left" ? -1 : 1;
         this.pause(Math.random() * 1000 * 5);
       },
+    },
+    visit: {
+      // Go and sit on something on the page: a button, a card, a letter.
+      frequency: 8,
+      act: () => this.visit(),
     },
   };
 
@@ -74,16 +93,29 @@ export class HedgehogActorAI {
     if (isEnabled) {
       this.run();
     } else {
-      clearTimeout(this.actionInterval);
+      this.cancelNextAction?.();
+      this.stopVisiting();
       this.actor.walkSpeed = 0;
     }
   }
 
+  /** Every frame, from the actor: drive the current visit, if there is one. */
+  update(): void {
+    if (!this.visiting || !this.actor.rigidBody) {
+      return;
+    }
+    this.follower.update(this.actor.nav.forHog(this.actor), this.mover);
+    if (this.follower.status !== "moving") {
+      this.stopVisiting();
+      this.pause(1000 + Math.random() * 3000);
+    }
+  }
+
   pause(time: number): void {
-    clearTimeout(this.actionInterval);
-    this.actionInterval = setTimeout(() => {
+    this.cancelNextAction?.();
+    this.cancelNextAction = this.actor.clock.after(time, () => {
       this.run();
-    }, time);
+    });
   }
 
   run(action?: string): void {
@@ -92,15 +124,46 @@ export class HedgehogActorAI {
     }
 
     this.actor.walkSpeed = 0;
+    this.stopVisiting();
 
-    clearTimeout(this.actionInterval);
-    this.actionInterval = undefined;
+    this.cancelNextAction?.();
+    this.cancelNextAction = undefined;
 
     if (action) {
       this.actions[action]?.act();
     } else {
       sample(this.possibleActions)?.();
     }
-    this.pause(1000);
+    if (!this.visiting) {
+      this.pause(1000);
+    }
+  }
+
+  private visit(): void {
+    const nav = this.actor.nav;
+    const graph = nav.forHog(this.actor);
+    const places = graph.surfaces.filter((s) => s.right - s.left > 20);
+    for (let i = 0; i < VISIT_TRIES && places.length > 0; i++) {
+      const surface = sample(places)!;
+      const x = surface.left + Math.random() * (surface.right - surface.left);
+      if (nav.isTaken(this.actor, x, surface.y)) {
+        continue;
+      }
+      this.follower.goTo(graph, this.mover, { x, y: surface.y });
+      if (this.follower.status === "moving") {
+        this.visiting = true;
+        this.pause(VISIT_MS);
+        return;
+      }
+    }
+    this.follower.stop();
+    this.actions.walk.act();
+  }
+
+  private stopVisiting(): void {
+    if (this.visiting) {
+      this.visiting = false;
+      this.follower.stop(this.mover);
+    }
   }
 }

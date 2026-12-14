@@ -81,13 +81,14 @@ pnpm --dir e2e run test:install   # once — downloads Playwright's chromium
 pnpm test:e2e
 ```
 
-Three routes, all served by `e2e/server.mjs` with the CSP set on the wire:
+Four routes, all served by `e2e/server.mjs` with the CSP set on the wire:
 
 | Route               | Bundle                   | Policy                                       |
 | ------------------- | ------------------------ | -------------------------------------------- |
 | `/`                 | plain library            | `script-src 'self'; worker-src 'self' blob:` |
 | `/extension`        | `pixi-eval-free` patches | `script-src 'self'; worker-src 'self' blob:` |
 | `/extension-strict` | `pixi-eval-free` patches | `script-src 'self'`                          |
+| `/arena`            | `pixi-eval-free` patches | `script-src 'self'`                          |
 
 Two things about this are load-bearing, so don't "simplify" them away:
 
@@ -100,7 +101,9 @@ Two things about this are load-bearing, so don't "simplify" them away:
   `render()` with no error at all. That's why the first two routes grant the worker: it keeps
   a worker problem from masquerading as an eval problem. `/extension-strict` takes it away on
   purpose, because that is what MV3 does — the extension survives it by setting
-  `loadTextures.config.preferWorkers = false`.
+  `loadTextures.config.preferWorkers = false`. `/arena` renders the full game (`HogWarsArena`,
+  with React, the lazy chunk and its sounds) under that same policy, since the extension can
+  open it over any site.
 
 The eval-stripping patch list lives in `hedgehog-mode-anywhere/pixi-eval-free.mjs`, shared by
 the extension build and the e2e fixtures. Each patch matches a pixi file **by path**, so a

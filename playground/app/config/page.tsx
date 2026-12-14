@@ -11,6 +11,7 @@ import {
 } from "@posthog/hedgehog-mode/config";
 import { sample } from "lodash";
 import { useState } from "react";
+import { trackCustomized } from "../../analytics";
 
 export default function StaticRendering() {
   const [config, setConfig] = useState<HedgehogActorOptions>({
@@ -26,7 +27,10 @@ export default function StaticRendering() {
         <HedgehogModeRendererContent id="hedgehog-mode">
           <HedgehogCustomization
             config={config}
-            setConfig={setConfig}
+            setConfig={(config) => {
+              setConfig(config);
+              trackCustomized(config, "config page");
+            }}
             assetsUrl="/assets"
           />
         </HedgehogModeRendererContent>

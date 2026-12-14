@@ -17,6 +17,7 @@ import {
   GameElement,
   GameUI,
   HedgehogModeConfig,
+  Level,
 } from "./types";
 import { SpritesManager } from "./sprites/sprites";
 import { HedgehogActor } from "./actors/Hedgehog";
@@ -34,6 +35,17 @@ import { uniqueId } from "./misc/utils";
 import { HedgehogGhostActor } from "./actors/Ghost";
 import { Accessory } from "./items/Accessory";
 import { guardMissingUniforms } from "./misc/uniformSync";
+import { GameClock } from "./misc/clock";
+import { Navigator } from "./ai/navigator";
+import { EventBus, GameEvent, GameEvents } from "./misc/events";
+import type { HogWars } from "./hogwars";
+import type { HogWarsRules, HogWarsStopOptions } from "./hogwars/session";
+import { Hundy } from "./hundy";
+
+// A frame longer than this (a backgrounded tab, a breakpoint) advances game
+// timers by this much, not by the whole gap, so cooldowns and fuses don't all
+// go off at once when you come back.
+const MAX_CLOCK_STEP_MS = 100;
 
 const uniformGroupSystem = GlUniformGroupSystem.prototype as unknown as {
   _generateUniformsSync: Parameters<typeof guardMissingUniforms>[0];
@@ -84,7 +96,26 @@ export class HedgeHogMode implements HedgehogModeInterface {
   gameUI!: GameUI;
   stateManager?: GameStateManager;
   syncPlatformsInterval?: NodeJS.Timeout;
+  clock = new GameClock();
+  events = new EventBus<GameEvents>((type, payload) =>
+    this.options.onEvent?.({ type, payload } as GameEvent, this)
+  );
+  nav: Navigator = new Navigator(this);
+  hogwars?: HogWars;
+  hundy?: Hundy;
+  level?: Level;
+  /** The full-screen game is open over this one (see openArena). */
+  arenaOpen = false;
+  private paused = false;
+  // Every window and document listener, so destroy() can take them all away.
+  private listeners = new AbortController();
   private destroyed = false; // destroy() has been requested
+  // Elements already removed. Makes removeElement idempotent, and lets the
+  // update loop skip anything removed earlier in the same frame.
+  private removedElements = new WeakSet<GameElement>();
+  // Collision dispatch cache. Bodies get replaced (setScale rebuilds them), so a
+  // hit is only trusted while the element still owns that body; a miss scans.
+  private elementByBody = new WeakMap<Matter.Body, GameElement>();
 
   constructor(public options: HedgehogModeConfig) {
     this.spritesManager = new SpritesManager(options);
@@ -95,11 +126,67 @@ export class HedgeHogMode implements HedgehogModeInterface {
     return this.destroyed;
   }
 
+  get isPaused(): boolean {
+    return this.paused;
+  }
+
+  /** Stop everything where it is: physics, timers, animation, input. */
+  pause(): void {
+    if (this.paused) {
+      return;
+    }
+    this.paused = true;
+    if (this.runner) {
+      Runner.stop(this.runner);
+    }
+  }
+
+  resume(): void {
+    if (!this.paused || this.destroyed) {
+      return;
+    }
+    this.paused = false;
+    // Or the first frame back advances everything by the whole pause.
+    this.lastTime = undefined;
+    if (this.runner) {
+      Runner.run(this.runner, this.engine);
+    }
+  }
+
+  /**
+   * The full-screen game, over the page. The host renders it (the renderer
+   * does) when the `arena` event says so; this one pauses until it's closed,
+   * so only one game runs at a time.
+   */
+  openArena(): void {
+    if (this.arenaOpen || this.destroyed) {
+      return;
+    }
+    this.hundy?.end();
+    this.stopHogWars({ words: ["see you in the arena."] });
+    this.gameUI?.hide();
+    this.arenaOpen = true;
+    this.pause();
+    this.events.emit("arena", { open: true });
+  }
+
+  closeArena(): void {
+    if (!this.arenaOpen) {
+      return;
+    }
+    this.arenaOpen = false;
+    this.resume();
+    this.events.emit("arena", { open: false });
+  }
+
   destroy(): void {
     if (this.destroyed) {
       return;
     }
     this.destroyed = true;
+    this.listeners.abort();
+    this.stopHogWars();
+    this.clock.clear();
     if (this.syncPlatformsInterval) {
       clearInterval(this.syncPlatformsInterval);
     }
@@ -137,21 +224,31 @@ export class HedgeHogMode implements HedgehogModeInterface {
 
   setupDebugListeners(): void {
     let dCount = 0;
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "d" && e.ctrlKey) {
-        dCount++;
-        if (dCount === 5) {
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "d" && e.ctrlKey && !this.paused) {
+          dCount++;
+          if (dCount === 5) {
+            dCount = 0;
+            this.setDebugging(!this.isDebugging);
+          }
+        } else {
           dCount = 0;
-          this.setDebugging(!this.isDebugging);
         }
-      } else {
-        dCount = 0;
-      }
-    });
+      },
+      { signal: this.listeners.signal }
+    );
   }
 
-  private setDebugging(enabled: boolean): void {
+  /** The Matter debug renderer and the AI layer (also ctrl+d five times). */
+  setDebugging(enabled: boolean): void {
+    // render() re-applies it: only a change is news.
+    const changed = enabled !== this.isDebugging;
     this.isDebugging = enabled;
+    if (changed) {
+      this.events.emit("debug", { on: enabled });
+    }
     if (!this.debugRender || this.destroyed) {
       return;
     }
@@ -189,6 +286,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
       }
     );
     this.spawnActor(actor);
+    this.events.emit("spawn", { hog: actor });
     return actor;
   }
 
@@ -200,6 +298,52 @@ export class HedgeHogMode implements HedgehogModeInterface {
     const el = new Accessory(this, { accessory, position, color });
     this.elements.push(el);
     return el;
+  }
+
+  async startHogWars(rules?: HogWarsRules): Promise<HogWars | undefined> {
+    this.hundy?.end();
+    if (!this.hogwars) {
+      const { startHogWars } = await import("./hogwars");
+      // The game may have been stopped, or another start won, while it loaded.
+      if (this.destroyed || this.hogwars) {
+        return this.hogwars;
+      }
+      this.hogwars = startHogWars(this, rules);
+      // It owns the mouse, so it has to sit above the page's own layers.
+      this.ref?.classList.add("GameContainer--hogwars");
+      this.events.emit("hogwars", this.hogwars.status);
+    }
+    return this.hogwars;
+  }
+
+  stopHogWars(options?: HogWarsStopOptions): HedgehogActor[] {
+    if (!this.hogwars) {
+      return [];
+    }
+    const kept = this.hogwars.stop(options);
+    this.hogwars = undefined;
+    this.ref?.classList.remove("GameContainer--hogwars");
+    this.events.emit("hogwars", { active: false, phase: "over" });
+    return kept;
+  }
+
+  startHundy(): void {
+    if (this.hundy) {
+      return;
+    }
+    const kept = this.stopHogWars({
+      words: ["ceasefire. there's money on the floor."],
+      keepBots: true,
+    });
+    this.hundy = new Hundy(this, kept, () => (this.hundy = undefined));
+  }
+
+  async toggleHogWars(): Promise<void> {
+    if (this.hogwars) {
+      this.stopHogWars();
+    } else {
+      await this.startHogWars();
+    }
   }
 
   getPlayableHedgehog(): HedgehogActor | undefined {
@@ -254,10 +398,17 @@ export class HedgeHogMode implements HedgehogModeInterface {
         (currentTime - this.lastTime) * this.engine.timing.timeScale;
       this.totalElapsedTime += deltaMS / 1000;
       gsap.updateRoot(this.totalElapsedTime);
+      this.clock.tick(Math.min(deltaMS, MAX_CLOCK_STEP_MS));
 
       // Update all game elements
-      let shouldHavePointerEvents = false;
+      // Hog Wars owns the mouse (click to fire), so the overlay takes clicks
+      // instead of the page underneath. The arena is all game, no page.
+      let shouldHavePointerEvents = !!this.hogwars || !!this.options.arena;
       for (const el of this.elements) {
+        // Removed earlier this frame (`elements` was swapped, not this array).
+        if (this.removedElements.has(el)) {
+          continue;
+        }
         el.update({ deltaMS, deltaTime: deltaMS / 1000 });
 
         if (
@@ -274,6 +425,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
       if (shouldHavePointerEvents !== this.pointerEventsEnabled) {
         this.setPointerEvents(shouldHavePointerEvents);
       }
+      this.nav.update();
 
       // Render PIXI stage
       this.app.render();
@@ -305,9 +457,10 @@ export class HedgeHogMode implements HedgehogModeInterface {
     this.app.stage.eventMode = "static";
     this.app.stage.hitArea = this.app.screen;
 
-    window.addEventListener("resize", () => this.resize());
+    const signal = this.listeners.signal;
+    window.addEventListener("resize", () => this.resize(), { signal });
 
-    if (this.options.platforms) {
+    if (this.options.platforms && !this.options.arena) {
       this.syncPlatformsInterval = setInterval(
         () => this.syncPlatforms(),
         this.options.platforms.syncFrequency ?? 200
@@ -342,15 +495,23 @@ export class HedgeHogMode implements HedgehogModeInterface {
     Runner.run(this.runner, this.engine);
     this.setDebugging(this.isDebugging);
 
-    document.addEventListener("mousemove", (event) => {
-      this.mousePosition = { x: event.clientX, y: event.clientY };
-    });
+    document.addEventListener(
+      "mousemove",
+      (event) => {
+        this.mousePosition = { x: event.clientX, y: event.clientY };
+      },
+      { signal }
+    );
 
     // Window-level pointerdown hit-test so taps on hedgehogs land on touch
     // devices (no hover-driven canvas pointer-events toggle to rely on)
     window.addEventListener(
       "pointerdown",
       (event) => {
+        // Mid-fight a click is a shot, not a grab.
+        if (this.hogwars || this.paused) {
+          return;
+        }
         const point = { x: event.clientX, y: event.clientY };
         for (const el of this.elements) {
           if (el instanceof Actor && el.hitTest(point)) {
@@ -361,11 +522,15 @@ export class HedgeHogMode implements HedgehogModeInterface {
           }
         }
       },
-      { capture: true }
+      { capture: true, signal }
     );
 
-    new GlobalKeyboardListeners(this);
     gsap.ticker.remove(gsap.updateRoot);
+    if (this.options.arena) {
+      // The arena brings its own ground, and its own player (see arena/).
+      return;
+    }
+    new GlobalKeyboardListeners(this, signal);
     this.elements.push(new Ground(this));
     this.stateManager = new GameStateManager(this, this.options);
   }
@@ -392,8 +557,10 @@ export class HedgeHogMode implements HedgehogModeInterface {
         `${bodyA.label} ${bodyA.id} stops hitting ${bodyB.label} ${bodyA.id}`
       );
 
-      const elementA = this.findElementWithRigidBody(bodyA);
-      const elementB = this.findElementWithRigidBody(bodyB);
+      // Including ones removed since (a platform scrolled away, a crater): a
+      // hog resting on one has to let go of it, or he stands on thin air.
+      const elementA = this.findElementWithRigidBody(bodyA, true);
+      const elementB = this.findElementWithRigidBody(bodyB, true);
 
       if (elementA && elementB) {
         elementA.onCollisionEnd?.(elementB, pair);
@@ -402,16 +569,32 @@ export class HedgeHogMode implements HedgehogModeInterface {
     });
   }
 
-  private findElementWithRigidBody(rb: Matter.Body) {
-    return this.elements.find((element) => element.rigidBody === rb);
+  private findElementWithRigidBody(rb: Matter.Body, evenRemoved = false) {
+    const cached = this.elementByBody.get(rb);
+    if (
+      cached?.rigidBody === rb &&
+      (evenRemoved || !this.removedElements.has(cached))
+    ) {
+      return cached;
+    }
+    const element = this.elements.find((element) => element.rigidBody === rb);
+    if (element) {
+      this.elementByBody.set(rb, element);
+    }
+    return element;
   }
 
   setSpeed(speed: number) {
+    // gsap is driven off the already-scaled elapsed time in afterUpdate, so
+    // giving its timeline the scale too would slow tweens twice.
     this.engine.timing.timeScale = speed;
-    gsap.globalTimeline.timeScale(speed);
   }
 
   removeElement(element: GameElement): void {
+    if (this.removedElements.has(element)) {
+      return;
+    }
+    this.removedElements.add(element);
     element.beforeUnload?.();
     if (element.rigidBody) {
       Matter.Composite.remove(this.engine.world, element.rigidBody);
@@ -456,6 +639,15 @@ export class HedgeHogMode implements HedgehogModeInterface {
         const rect = box.getBoundingClientRect();
 
         if (minWidth && rect.width < minWidth) {
+          return false;
+        }
+        // Faded out or hidden (a tab you're not on, say): nothing to stand on.
+        if (
+          box.checkVisibility?.({
+            opacityProperty: true,
+            visibilityProperty: true,
+          }) === false
+        ) {
           return false;
         }
 

@@ -87,7 +87,7 @@ export class Accessory extends Actor {
       y: -5,
     });
 
-    setTimeout(() => {
+    game.clock.after(1000, () => {
       gsap.to(this.sprite!, {
         alpha: 0,
         duration: 5,
@@ -96,6 +96,6 @@ export class Accessory extends Actor {
           this.game.removeElement(this);
         },
       });
-    }, 1000);
+    });
   }
 }

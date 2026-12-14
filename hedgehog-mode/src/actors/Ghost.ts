@@ -34,6 +34,8 @@ export class HedgehogGhostActor extends Actor {
     this.isInteractive = false;
 
     this.loadSprite("skins/ghost/idle/tile");
+    // Once: setScale rebuilds the rigid body, so per-frame it rebuilt one a frame.
+    this.setScale(0.9);
     this.sprite!.alpha = 0;
 
     this.x = position.x;
@@ -68,7 +70,6 @@ export class HedgehogGhostActor extends Actor {
   update(ticker: UpdateTicker): void {
     super.update(ticker);
 
-    this.setScale(0.9);
     this.sprite!.alpha = this.alpha;
 
     this.setPosition({

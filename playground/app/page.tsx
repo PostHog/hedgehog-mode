@@ -1,92 +1,107 @@
 "use client";
-import { HedgehogModeRenderer, HedgeHogMode } from "@posthog/hedgehog-mode";
+import {
+  HedgehogModeRenderer,
+  HedgeHogMode,
+  type HedgehogActor,
+} from "@posthog/hedgehog-mode";
 import {
   HedgehogActorColorOptions,
   HedgehogActorSkinOptions,
   getRandomAccessoryCombo,
 } from "@posthog/hedgehog-mode/config";
-import { Logo } from "../components/logo";
+import { LandingPage } from "../components/LandingPage";
+import { trackGameEvent } from "../analytics";
 import { sample, uniqueId } from "lodash";
-import { Button } from "../components/Button";
-import { useState } from "react";
-import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+// Some of every spawn come in giant (and rampage, like `giant`), some tiny.
+const GIANT_CHANCE = 0.1;
+const TINY_CHANCE = 0.1;
+const randomSize = (hog: HedgehogActor) => {
+  const roll = Math.random();
+  if (roll < GIANT_CHANCE) {
+    hog.setScale(2);
+  } else if (roll < GIANT_CHANCE + TINY_CHANCE) {
+    hog.setScale(0.5);
+  }
+};
 
 export default function Home() {
   const [game, setGame] = useState<HedgeHogMode | null>(null);
+  const router = useRouter();
   // Unmounting the renderer destroys its game; remounting boots a fresh one.
   const [running, setRunning] = useState(true);
+  const [hogWars, setHogWars] = useState(false);
   const stop = () => {
     setRunning(false);
     setGame(null);
+    setHogWars(false);
   };
-  const spawnHedgehog = async (count: number) => {
+
+  useEffect(
+    () => game?.events.on("hogwars", ({ active }) => setHogWars(active)),
+    [game]
+  );
+
+  const spawn = async (count: number) => {
     for (let i = 0; i < count; i++) {
       // A stopped game is single-use: its pixi stage is gone, so spawning into
-      // it throws. Also covers "stop game" clicked mid-way through a batch.
+      // it throws. Also covers "log out" clicked mid-way through a batch.
       if (!game || game.isDestroyed) return;
-      game.spawnHedgehog({
+      const hog = game.spawnHedgehog({
         id: uniqueId("hedgehog-"),
         controls_enabled: false,
         accessories: getRandomAccessoryCombo(),
         color: sample(HedgehogActorColorOptions),
       });
+      randomSize(hog);
 
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   };
 
-  // One hog per skin, all on the keyboard, so `f` fires every skin's ability at
-  // once (spiderhog slings on click instead).
+  // One hog per skin, wandering on their own like any spawned hog.
   const spawnEachSkin = () => {
     if (!game || game.isDestroyed) return;
     HedgehogActorSkinOptions.forEach((skin) =>
-      game.spawnHedgehog({
-        id: uniqueId(`${skin}-`),
-        skin,
-        controls_enabled: true,
-      })
+      randomSize(
+        game.spawnHedgehog({
+          id: uniqueId(`${skin}-`),
+          skin,
+          controls_enabled: false,
+          accessories: getRandomAccessoryCombo(),
+          color: sample(HedgehogActorColorOptions),
+        })
+      )
     );
   };
 
   return (
     <div>
-      <main className="fixed inset-0 flex flex-col overflow-hidden">
-        <div className="relative flex-1 overflow-y-auto">
-          <div className="relative flex flex-col w-full h-full">
-            <Logo />
-          </div>
-          <div className="relative flex flex-col w-full h-full">
-            <Logo />
-          </div>
-          <div className="relative flex flex-col w-full h-full">
-            <Logo />
-          </div>
-        </div>
-
-        <div className="absolute bottom-0 z-10 flex flex-row gap-2 p-12">
-          <Button onClick={() => spawnHedgehog(1)}>Spawn hedgehog</Button>
-          <Button onClick={() => spawnHedgehog(100)}>
-            Spawn 100 hedgehogs
-          </Button>
-          <Button onClick={spawnEachSkin}>Spawn one of each skin</Button>
-
-          <Button onClick={() => (running ? stop() : setRunning(true))}>
-            {running ? "Stop game" : "Start game"}
-          </Button>
-
-          <Link href="/config">
-            <Button>Config</Button>
-          </Link>
-          <Link href="/static-rendering">
-            <Button>Static rendering</Button>
-          </Link>
-        </div>
-      </main>
+      {/* The page is the control panel: every button on it does the thing. */}
+      <LandingPage
+        actions={{
+          running,
+          toggleRunning: () => (running ? stop() : setRunning(true)),
+          hogWars,
+          toggleHogWars: () => void game?.toggleHogWars(),
+          spawn: (count) => void spawn(count),
+          spawnEachSkin,
+          talk: () => sample(game?.getAllHedgehogs())?.interface.onClick(),
+          hundy: () => game?.startHundy(),
+          // Over this page if the hog's running, else on its own page.
+          fullGame: () => (game ? game.openArena() : router.push("/game")),
+          toggleDebug: () => game?.setDebugging(!game.isDebugging),
+        }}
+      />
       {running && (
         <HedgehogModeRenderer
           config={{
             assetsUrl: "/assets",
+            onEvent: trackGameEvent,
             platforms: {
+              // Every bordered letter, card and button on the landing page.
               selector: ".border",
               viewportPadding: {
                 top: 50,

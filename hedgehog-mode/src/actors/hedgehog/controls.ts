@@ -56,7 +56,7 @@ export class HedgehogActorControls {
       this.actor.webClimbDirection = up && !down ? 1 : down && !up ? -1 : 0;
     };
 
-    let fireInterval: NodeJS.Timeout | undefined = undefined;
+    let stopFiring: (() => void) | undefined = undefined;
     let jumpCancelTimeout: NodeJS.Timeout | undefined = undefined;
 
     const keyHandlers: Record<
@@ -119,19 +119,16 @@ export class HedgehogActorControls {
       },
       f: {
         on: () => {
-          if (fireInterval) {
-            clearInterval(fireInterval);
-          }
-          fireInterval = setInterval(() => {
+          // Game time, so holding `f` through a pause doesn't queue up shots.
+          stopFiring?.();
+          stopFiring = this.actor.clock.every(100, () => {
             this.actor.fireAbilities();
-          }, 100);
+          });
           this.actor.fireAbilities();
         },
         off: () => {
-          if (fireInterval) {
-            clearInterval(fireInterval);
-            fireInterval = undefined;
-          }
+          stopFiring?.();
+          stopFiring = undefined;
         },
       },
     };
@@ -150,7 +147,7 @@ export class HedgehogActorControls {
     };
 
     const keyDownListener = (e: KeyboardEvent): void => {
-      if (!this.actor.options.controls_enabled) {
+      if (!this.actor.options.controls_enabled || this.actor.game.isPaused) {
         return;
       }
 
@@ -183,7 +180,7 @@ export class HedgehogActorControls {
 
     return () => {
       releaseAllKeys();
-      clearInterval(fireInterval);
+      stopFiring?.();
       clearTimeout(jumpCancelTimeout);
       window.removeEventListener("keydown", keyDownListener);
       window.removeEventListener("keyup", keyUpListener);

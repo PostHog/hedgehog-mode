@@ -18,6 +18,9 @@ export function Button({
       } ${className}`}
       onClick={onClick}
       disabled={disabled}
+      // A clicked button keeps focus, and space (jump) would then press it
+      // again. Mouse clicks don't focus; Tab still does.
+      onMouseDown={(e) => e.preventDefault()}
       {...props}
     >
       {children}

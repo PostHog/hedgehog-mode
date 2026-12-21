@@ -19,11 +19,15 @@ export function Flash({
   const ref = useRef<HTMLDivElement>(null);
   const duration = flash.duration ?? DEFAULT_DURATION;
 
-  // Auto-hide.
+  // Auto-hide. On a ref: onDone is a new function every render, and with
+  // several bubbles up that's every time another one appears, which would
+  // restart this one's timer.
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
-    const timer = setTimeout(onDone, duration);
+    const timer = setTimeout(() => done.current(), duration);
     return () => clearTimeout(timer);
-  }, [flash, duration, onDone]);
+  }, [flash, duration]);
 
   // Follow the actor, if one was given.
   useEffect(() => {
@@ -35,7 +39,10 @@ export function Flash({
     const update = () => {
       const pos = actor.rigidBody?.position;
       if (ref.current && pos) {
-        ref.current.style.left = `${pos.x}px`;
+        // Centred on him, but kept on screen: at the edge it'd hang off.
+        const half = ref.current.offsetWidth / 2 + 8;
+        const x = Math.min(Math.max(pos.x, half), window.innerWidth - half);
+        ref.current.style.left = `${x}px`;
         ref.current.style.bottom = `${window.innerHeight - pos.y + 70}px`;
       }
       raf = requestAnimationFrame(update);

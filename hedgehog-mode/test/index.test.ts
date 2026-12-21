@@ -10,7 +10,8 @@ import {
   HedgehogActorFlags,
   HedgehogActorSkinOptions,
   searchFlags,
-} from "../src/actors/hedgehog/config";
+} from "../src/config";
+import { ACCESSORY_ABILITIES } from "../src/actors/hedgehog/accessory-abilities";
 import sprites from "../assets/sprites.json";
 import { accessoryFrameName } from "../src/sprites/accessory-frame";
 import { AvailableSkins } from "../src/sprites/sprites";
@@ -138,6 +139,11 @@ describe("public hedgehog configuration", () => {
     expect(HedgehogActorAccessoryOptions).toEqual(
       Object.keys(HedgehogActorAccessories)
     );
+  });
+
+  it("grants an ability factory only to accessories that declare one", () => {
+    expect(ACCESSORY_ABILITIES["catherine-wheel"]).toBeTypeOf("function");
+    expect(ACCESSORY_ABILITIES.tophat).toBeUndefined();
   });
 
   it.each([

@@ -1,11 +1,12 @@
 import {
   Actor,
   DEFAULT_COLLISION_FILTER,
+  NO_ACTOR_COLLISION_FILTER,
   NO_PLATFORM_COLLISION_FILTER,
 } from "./Actor";
 import { HedgehogModeInterface, GameElement, UpdateTicker } from "../types";
 import Matter, { Pair } from "matter-js";
-import { SyncedPlatform } from "../items/SyncedPlatform";
+import { PLATFORM_HEIGHT, SyncedPlatform } from "../items/SyncedPlatform";
 import { ShovedElement } from "../items/ShovedElement";
 import { AnimatedSprite, ColorMatrixFilter, Container, Sprite } from "pixi.js";
 import { FlameActor } from "../items/Flame";
@@ -13,14 +14,17 @@ import gsap from "gsap";
 import { COLLISIONS } from "../misc/collisions";
 import { HedgehogActorAI } from "./hedgehog/ai";
 import { HedgehogActorControls } from "./hedgehog/controls";
+import { HedgehogAccessoryAbilities } from "./hedgehog/accessory-abilities";
 import {
+  getAccessoryInfo,
   HedgehogActorFlagInfo,
   HedgehogActorFlags,
   HedgehogActorOptions,
-} from "./hedgehog/config";
+  wornAccessories,
+} from "../config";
 import { HedgehogActorInterface } from "./hedgehog/interface";
-import { applyStaticColor } from "./hedgehog/colors";
-import type { HedgehogSkinAbility } from "./hedgehog/abilities";
+import { applyAccessoryColor, applyStaticColor } from "./hedgehog/colors";
+import type { HedgehogAbility } from "./hedgehog/abilities";
 import { getSkinDefinition, HedgehogSkinDefinition } from "./hedgehog/skins";
 import type { SpiderWebActor } from "../items/SpiderWebActor";
 import { BODY_Y_OFFSETS } from "../sprites/body-offsets";
@@ -28,6 +32,8 @@ import { FLAG_CLOTH_ORIGIN, FLAG_GLOBE_CENTER } from "../sprites/flag-layout";
 import { AvailableSkins, type AvailableSpriteFrames } from "../sprites/sprites";
 import { accessoryFrameName } from "../sprites/accessory-frame";
 import { FlagCloth } from "./hedgehog/flag-cloth";
+import type { GameClock } from "../misc/clock";
+import type { Navigator } from "../ai/navigator";
 
 // While holding a flag only these play: waving etc. would need a free paw.
 const FLAG_ANIMATIONS = ["idle", "walk", "jump", "fall"];
@@ -38,6 +44,10 @@ const FLAG_WAVE_SPEED = Math.PI * 3;
 // way. Below it he holds his current facing (hysteresis), so the jittery near-
 // zero velocities at the bottom and apexes of a swing don't make him flicker.
 const SWING_FACING_VELOCITY = 2;
+// A hog nobody's driving turns round at most this often (ms of game time).
+// Whatever confuses the AI, he can't flip back and forth fast enough to look
+// like he's spinning. The player's own keys and mouse turn him straight away.
+const MIN_TURN_MS = 250;
 
 // How long a rampage lasts before he calms down and pretends it never happened.
 const RAMPAGE_DURATION_MS = 20000;
@@ -46,25 +56,52 @@ const RAMPAGE_INTRO_MS = 1200;
 // Minimum landing speed that counts as a stomp rather than a gentle arrival.
 const STOMP_VELOCITY = 4;
 
+export const HEDGEHOG_MAX_HEALTH = 100;
+// The walk event goes out once a hog has covered this much ground.
+// ponytail: what is left when a hog goes is lost. An odometer, not a ledger.
+const WALK_REPORT_PX = 200;
+// More than this in a frame isn't walking: a throw, a blast, a teleport.
+const MAX_WALK_STEP_PX = 30;
+
+/** Something held in the paws: a Hog Wars weapon. */
+export interface HeldItem {
+  /** The `f` key. Replaces the skin and accessory abilities while held. */
+  fire(): void;
+  /** Every frame after the body moves, dead or alive, to pin itself to it. */
+  update(ticker: UpdateTicker): void;
+  destroy(): void;
+}
+
 export class HedgehogActor extends Actor {
   jumps = 0;
   walkSpeed = 0;
+  /** Multiplies walking speed: wading through water, say (see mods/). */
+  speedModifier = 1;
   // The web currently attached to (and pulling) this hog, if any. Only one at a
   // time — released webs detach and drift off on their own.
   private attachedWeb?: SpiderWebActor;
   // Climb intent while web-slinging: 1 = up the web, -1 = down, 0 = hold. Set by
   // the controls and read by the attached SpiderWebActor.
   webClimbDirection: -1 | 0 | 1 = 0;
-  private rampageTimer?: NodeJS.Timeout;
+  private cancelRampage?: () => void;
   // Size effects can temporarily overshoot their target. Only an explicit size command
   // should make the hedgehog destructive.
-  private isGiant = false;
+  isGiant = false;
   // Holds the rampage flourish on screen; see the animation block in update().
   private posing = false;
-  private ability?: HedgehogSkinAbility;
+  private ability?: HedgehogAbility;
   // The skin `ability` was built for, so we only rebuild on real skin changes.
   private abilitySkin?: HedgehogActorOptions["skin"];
   accessorySprites: { [key: string]: Sprite } = {};
+  // Holds the worn accessories. A sibling of `sprite` (pinned to it each frame)
+  // rather than its child, because a child can't escape the body's colour
+  // filter and a coloured accessory has to: a red beret on a blue hedgehog.
+  // Only used when needed (see syncAccessories); otherwise they're on the body.
+  private accessoryLayer?: Container;
+  // Filters of rainbow accessories, re-hued each frame like the body.
+  private rainbowAccessoryFilters: ColorMatrixFilter[] = [];
+  // Resting y of each accessory sprite, before the falling nudge in update().
+  private accessoryOffsetY: { [key: string]: number } = {};
   overlayAnimation?: AnimatedSprite;
   // The held flag/globe (see HedgehogActorFlags). A sibling of `sprite` on the
   // stage rather than a child, so colour filters don't recolour the flag.
@@ -77,11 +114,25 @@ export class HedgehogActor extends Actor {
   isFlammable = true;
   isDead = false;
   hue = 0;
-  health = 100;
+  health = HEDGEHOG_MAX_HEALTH;
+  // Whoever owns this hog's death (Hog Wars). Called instead of destroy() when
+  // health hits zero, so the hog can be knocked out and come back.
+  onLethalDamage?: (source?: HedgehogActor) => void;
+  heldItem?: HeldItem;
+  private cancelRevive?: () => void;
+  // What it was wearing when knocked out, put back on by revive().
+  private knockedOutOutfit?: HedgehogActorOptions["accessories"];
+  // Game time until which walking is ignored, so a knockback actually moves
+  // him: walking sets his x velocity every frame and would cancel it at once.
+  private staggerUntil = 0;
+  // The odometer behind the walk event.
+  private lastX?: number;
+  private walked = 0;
   ai: HedgehogActorAI;
   controls: HedgehogActorControls;
   private filter = new ColorMatrixFilter();
   interface: HedgehogActorInterface;
+  accessoryAbilities: HedgehogAccessoryAbilities;
 
   hitBoxModifier = {
     left: 0.24,
@@ -102,6 +153,7 @@ export class HedgehogActor extends Actor {
     this.ai = new HedgehogActorAI(this);
     this.controls = new HedgehogActorControls(this);
     this.interface = new HedgehogActorInterface(game, this);
+    this.accessoryAbilities = new HedgehogAccessoryAbilities(this, game);
     this.setPosition({
       x: window.innerWidth * Math.random(),
       y: Math.random() * 200,
@@ -130,7 +182,7 @@ export class HedgehogActor extends Actor {
 
   // Per-skin tuning (physics, jump, render, ...). Reads `options.skin` each
   // time so runtime skin changes are picked up automatically.
-  private get skinDefinition(): HedgehogSkinDefinition {
+  get skinDefinition(): HedgehogSkinDefinition {
     return getSkinDefinition(this.options.skin);
   }
 
@@ -212,7 +264,7 @@ export class HedgehogActor extends Actor {
       ...options,
     });
     this.sprite!.filters = [this.filter];
-    this.sprite!.alpha = this.skinDefinition.spriteAlpha;
+    this.sprite!.alpha = this.skinDefinition.spriteAlpha * this.fade;
   }
 
   // The skin whose sprites he's drawn with. Skins we don't know (e.g. a stale
@@ -246,10 +298,44 @@ export class HedgehogActor extends Actor {
     return this.currentAnimation!.split("/")[2];
   }
 
-  private fireTimer?: NodeJS.Timeout;
+  private cancelFire?: () => void;
 
   public get isOnFire(): boolean {
-    return !!this.fireTimer;
+    return !!this.cancelFire;
+  }
+
+  /** Game time (see GameClock), for the AI and controls. */
+  get clock(): GameClock {
+    return this.game.clock;
+  }
+
+  /** How he gets around the page (see ai/navigator.ts). */
+  get nav(): Navigator {
+    return this.game.nav;
+  }
+
+  /** Knocked back, so walking is ignored for now. */
+  get isStaggered(): boolean {
+    return this.game.clock.now < this.staggerUntil;
+  }
+
+  // While dropping through a platform: platforms pass through until the top of
+  // the hitbox is below `below` (the bottom of the one he was standing on), or
+  // `until` (game time) if something else happens to him on the way down.
+  private dropping?: { below: number; until: number };
+  // The way he's been asked to face, and when he last turned (see turn()).
+  private facing?: "left" | "right";
+  private turnedAt = -Infinity;
+
+  /**
+   * Fall through the platform underfoot, like the player holding down, but
+   * letting go by itself once he's clear of it. Paths use this.
+   */
+  dropThrough(): void {
+    this.dropping ??= {
+      below: this.rigidBody!.bounds.max.y + PLATFORM_HEIGHT,
+      until: this.game.clock.now + 1000,
+    };
   }
 
   protected onClick(): void {
@@ -284,6 +370,7 @@ export class HedgehogActor extends Actor {
     this.syncFlag();
     this.syncRigidBody();
     this.syncSkinAbility();
+    this.accessoryAbilities.sync();
     if (this.options.skin !== previousSkin) {
       this.syncSkinSprite();
     }
@@ -316,20 +403,29 @@ export class HedgehogActor extends Actor {
     this.overlayAnimation = undefined;
   }
 
+  /** Put the fire out, if there is one. */
+  extinguish(): void {
+    if (this.isOnFire) {
+      this.cancelFire?.();
+      this.cancelFire = undefined;
+      this.clearOverlayAnimation();
+    }
+  }
+
   setOnFire(times: number = 3): void {
     if (this.isDead) {
       return;
     }
 
-    clearTimeout(this.fireTimer);
-    this.fireTimer = setTimeout(() => {
+    this.cancelFire?.();
+    this.cancelFire = this.game.clock.after(1000, () => {
       if (times <= 1) {
         this.clearOverlayAnimation();
-        this.fireTimer = undefined;
+        this.cancelFire = undefined;
         return;
       }
       this.setOnFire(times - 1);
-    }, 1000);
+    });
 
     this.connectedElements.forEach((element) => {
       this.maybeSetElementOnFire(element);
@@ -355,7 +451,7 @@ export class HedgehogActor extends Actor {
   get isRampaging(): boolean {
     return (
       this.isGiant ||
-      !!this.rampageTimer ||
+      !!this.cancelRampage ||
       !!this.skinDefinition.alwaysRampaging
     );
   }
@@ -370,10 +466,10 @@ export class HedgehogActor extends Actor {
     }
 
     const alreadyRampaging = this.isRampaging;
-    clearTimeout(this.rampageTimer);
-    this.rampageTimer = setTimeout(() => {
-      this.rampageTimer = undefined;
-    }, duration);
+    this.cancelRampage?.();
+    this.cancelRampage = this.game.clock.after(duration, () => {
+      this.cancelRampage = undefined;
+    });
 
     if (!alreadyRampaging) {
       // Stand still for the flourish, the way the AI does for a wave, and hold
@@ -416,7 +512,7 @@ export class HedgehogActor extends Actor {
   }
 
   jump(): void {
-    if (this.isWebSlinging) {
+    if (this.isWebSlinging || this.isDead) {
       return;
     }
     if (this.jumps + 1 > this.skinDefinition.maxJumps) {
@@ -429,6 +525,7 @@ export class HedgehogActor extends Actor {
     });
 
     this.jumps++;
+    this.game.events.emit("jump", { hog: this });
   }
 
   cancelJump(): void {
@@ -441,19 +538,164 @@ export class HedgehogActor extends Actor {
     });
   }
 
-  receiveDamage(amount: number): void {
+  /** Knocked back: ignore walking for `ms` of game time. */
+  stagger(ms: number): void {
+    this.staggerUntil = Math.max(this.staggerUntil, this.game.clock.now + ms);
+  }
+
+  /** Take a hit. `source` is the hog responsible, for the scoreboard. */
+  receiveDamage(amount: number, source?: HedgehogActor): void {
+    if (this.isDead || !(amount > 0)) {
+      return;
+    }
     this.health -= amount;
+    this.game.events.emit("damage", { victim: this, amount, source });
 
     if (this.health <= 0) {
-      this.destroy();
+      this.game.events.emit("death", { victim: this, killer: source });
+      if (this.onLethalDamage) {
+        this.onLethalDamage(source);
+      } else {
+        this.destroy();
+      }
     }
   }
 
+  /**
+   * Go down like destroy() does, death animation and ghost and all, but come
+   * back: the same actor, outfit and all, dropped in from the top `downtimeMs`
+   * of game time after the ghost. Saved friends (and
+   * you) are the same objects the state manager and customization hold, so they
+   * have to survive a round of Hog Wars rather than be replaced.
+   */
+  knockOut(downtimeMs: number, onRevive?: () => void): void {
+    if (this.isDead) {
+      return;
+    }
+    this.isDead = true;
+    this.walkSpeed = 0;
+    this.cancelFire?.();
+    this.cancelFire = undefined;
+    this.clearOverlayAnimation();
+    // Same spill as a real death; revive() puts the outfit back on.
+    const outfit = this.options.accessories;
+    this.dropAccessories();
+    this.syncFlag();
+    // Nobody trips over (or shoots) the body while it's down.
+    this.collisionFilterOverride = NO_ACTOR_COLLISION_FILTER;
+    this.setVelocity({ x: 0, y: 0 });
+    this.updateSprite("death", {
+      reset: true,
+      animationSpeed: 0.1,
+      forceSkin: "default",
+      onComplete: () => {
+        if (!this.isDead) {
+          return;
+        }
+        this.game.spawnHedgehogGhost(this.rigidBody!.position);
+        this.sprite!.visible = false;
+        // Timed from here, not the hit: a revive mid-animation cut the death
+        // short and skipped the ghost.
+        this.cancelRevive = this.game.clock.after(downtimeMs, () => {
+          this.revive();
+          onRevive?.();
+        });
+      },
+    });
+    this.knockedOutOutfit = outfit;
+  }
+
+  /** On the way out via waveGoodbye(): nobody should pick him for anything. */
+  get isLeaving(): boolean {
+    return this.leaving;
+  }
+  private leaving = false;
+  // How faded out he is, on top of the skin's own alpha. A field rather than
+  // tweening sprite.alpha: updateSprite (every frame, falling) resets that.
+  private fade = 1;
+
+  /**
+   * A polite exit: stop, wave a few times while fading out, then go. Hog Wars
+   * sends its bots off like this at the ceasefire.
+   */
+  waveGoodbye(): void {
+    if (this.leaving || this.isDead || !this.sprite) {
+      return;
+    }
+    this.leaving = true;
+    this.ai.enable(false);
+    this.walkSpeed = 0;
+    this.updateSprite("wave", { reset: true, loop: true });
+    // A wave is ~0.9s (26 frames at half speed): one, then two more fading.
+    // gsap runs on game time, so a pause holds the goodbye too.
+    gsap.to(this, {
+      fade: 0,
+      delay: 0.9,
+      duration: 1.8,
+      ease: "power1.in",
+      onUpdate: () => {
+        this.sprite!.alpha = this.skinDefinition.spriteAlpha * this.fade;
+      },
+      onComplete: () => this.game.removeElement(this),
+    });
+  }
+
+  /**
+   * Take everything off and drop it on the floor as loose items, which bounce
+   * and fade. The abilities they granted go with them.
+   */
+  private dropAccessories(): void {
+    const accessories = wornAccessories(this.options.accessories);
+    this.options.accessories = [];
+    this.syncAccessories();
+    this.accessoryAbilities.sync();
+    accessories.forEach(({ id, color }) => {
+      this.game.spawnAccessory(id, this.rigidBody!.position, color);
+    });
+  }
+
+  /** Undo a knockOut(): full health, dropped back in from the top. */
+  revive(): void {
+    this.cancelRevive?.();
+    this.cancelRevive = undefined;
+    if (!this.isDead) {
+      return;
+    }
+    this.isDead = false;
+    this.health = HEDGEHOG_MAX_HEALTH;
+    this.collisionFilterOverride = undefined;
+    if (this.knockedOutOutfit) {
+      this.options.accessories = this.knockedOutOutfit;
+      this.knockedOutOutfit = undefined;
+      this.syncAccessories();
+      this.accessoryAbilities.sync();
+    }
+    this.sprite!.visible = true;
+    this.setPosition({
+      x: window.innerWidth * (0.1 + Math.random() * 0.8),
+      y: -50,
+    });
+    this.setVelocity({ x: 0, y: 0 });
+    this.syncFlag();
+    this.updateSprite("fall", { reset: true });
+  }
+
   setDirection(direction: "left" | "right"): void {
-    if (direction === "left" && this.sprite!.scale.x > 0) {
-      this.sprite!.scale.x *= -1;
-    } else if (direction !== "left" && this.sprite!.scale.x < 0)
-      this.sprite!.scale.x *= -1;
+    this.facing = direction;
+    this.turn();
+  }
+
+  /** Face the way last asked, if he's allowed to turn yet (MIN_TURN_MS). */
+  private turn(): void {
+    if (!this.facing || this.facing === this.getDirection()) {
+      return;
+    }
+    const now = this.game.clock.now;
+    if (!this.options.controls_enabled && now - this.turnedAt < MIN_TURN_MS) {
+      return;
+    }
+    this.turnedAt = now;
+    this.sprite!.scale.x *= -1;
     this.syncFlag();
   }
 
@@ -461,11 +703,36 @@ export class HedgehogActor extends Actor {
     return this.sprite!.scale.x < 0 ? "left" : "right";
   }
 
+  private trackWalking(): void {
+    const x = this.rigidBody!.position.x;
+    const step = Math.abs(x - (this.lastX ?? x));
+    this.lastX = x;
+    if (this.isDragging || step > MAX_WALK_STEP_PX || !this.getGround()) {
+      return;
+    }
+    this.walked += step;
+    if (this.walked >= WALK_REPORT_PX) {
+      this.game.events.emit("walk", { hog: this, distance: this.walked });
+      this.walked = 0;
+    }
+  }
+
   update(ticker: UpdateTicker): void {
+    // A turn held back by MIN_TURN_MS happens once it's allowed.
+    if (this.sprite) {
+      this.turn();
+    }
     let mask = this.skinDefinition.collisionMask;
 
-    if (this.rigidBody!.velocity.y < -0.1) {
-      // We are moving upwards so we don't want to collide with platforms
+    if (
+      this.dropping &&
+      (this.rigidBody!.bounds.min.y > this.dropping.below ||
+        this.game.clock.now > this.dropping.until)
+    ) {
+      this.dropping = undefined;
+    }
+    if (this.rigidBody!.velocity.y < -0.1 || this.dropping) {
+      // Moving upwards (or dropping through one), so platforms let us pass
     } else {
       mask = mask | COLLISIONS.PLATFORM;
     }
@@ -473,20 +740,35 @@ export class HedgehogActor extends Actor {
     this.collisionFilter.mask = mask;
 
     super.update(ticker);
+    // Before the isDead return: a knocked-out hog's accessories and weapon
+    // have to follow it (and hide with it) too.
+    this.pinAccessoryLayer();
+    this.heldItem?.update(ticker);
 
     if (this.isDead) {
       return;
     }
 
     this.updateFlag(ticker);
+    if (!this.isDragging) {
+      this.ai.update();
+    }
+    this.trackWalking();
 
-    const xForce = this.walkSpeed;
+    const xForce = this.walkSpeed * this.speedModifier;
 
-    if (!this.isWebSlinging && xForce !== 0) {
+    if (
+      !this.isWebSlinging &&
+      xForce !== 0 &&
+      this.game.clock.now >= this.staggerUntil
+    ) {
       this.setVelocity({
         x: xForce,
         y: this.rigidBody!.velocity.y,
       });
+      if (this.game.level && this.getGround()) {
+        this.game.level.climb(this.rigidBody!, Math.sign(xForce));
+      }
     }
 
     // While swinging he's physics-driven, so face the way he's moving — but
@@ -509,6 +791,9 @@ export class HedgehogActor extends Actor {
       this.updateSprite("fall");
     } else if (this.posing) {
       // Hold the current frame until the flourish finishes.
+    } else if (this.leaving) {
+      // Keep waving, including after landing from a fall.
+      this.updateSprite("wave");
     } else if (Math.abs(this.rigidBody!.velocity.x) > 0.1) {
       // If horizontal movement is noticeable then walk
       this.updateSprite("walk");
@@ -524,19 +809,13 @@ export class HedgehogActor extends Actor {
     }
 
     // We want to make it look like the hedgehog's accessories are disconnected. If we are falling then we position them slightly above
-    if (this.rigidBody!.velocity.y > 0.1) {
-      const yOffsetDiff = Math.max(
-        -10,
-        Math.min(0, -this.rigidBody!.velocity.y)
-      );
-      Object.values(this.accessorySprites).forEach((sprite) => {
-        sprite.y = yOffsetDiff;
-      });
-    } else {
-      Object.values(this.accessorySprites).forEach((sprite) => {
-        sprite.y = 0;
-      });
-    }
+    const yOffsetDiff =
+      this.rigidBody!.velocity.y > 0.1
+        ? Math.max(-10, Math.min(0, -this.rigidBody!.velocity.y))
+        : 0;
+    Object.entries(this.accessorySprites).forEach(([accessory, sprite]) => {
+      sprite.y = (this.accessoryOffsetY[accessory] ?? 0) + yOffsetDiff;
+    });
 
     // Check if below screen and if so then move up (but not while tethered to a
     // web — teleporting across the screen would explode the constraint tension).
@@ -554,13 +833,16 @@ export class HedgehogActor extends Actor {
   }
 
   private updateColor(ticker: UpdateTicker) {
+    this.hue += 360 * (ticker.deltaMS / 1000);
+    this.hue = this.hue > 360 ? 0 : this.hue;
     if (this.options.color === "rainbow") {
-      this.hue += 360 * (ticker.deltaMS / 1000);
-      this.hue = this.hue > 360 ? 0 : this.hue;
       this.filter.hue(this.hue, false);
     } else {
       applyStaticColor(this.filter, this.options.color);
     }
+    this.rainbowAccessoryFilters.forEach((filter) =>
+      applyAccessoryColor(filter, "rainbow", this.hue)
+    );
   }
 
   private maybeSetElementOnFire(element: GameElement, pair?: Pair): void {
@@ -573,7 +855,7 @@ export class HedgehogActor extends Actor {
       element.setOnFire(1);
       // If it isn't the player then damage it
       if (!element.options.player) {
-        element.receiveDamage(50);
+        element.receiveDamage(50, this);
       }
     }
 
@@ -582,9 +864,15 @@ export class HedgehogActor extends Actor {
     FlameActor.fireBurst(this.game, contact);
   }
 
-  // Triggered by the `f` key; delegates to the skin's ability (hogzilla only).
-  maybeSpawnFireball(): void {
+  // The `f` key: fires the held weapon if there is one, otherwise the skin's
+  // ability and every worn accessory's.
+  fireAbilities(): void {
+    if (this.heldItem) {
+      this.heldItem.fire();
+      return;
+    }
     this.ability?.fire?.();
+    this.accessoryAbilities.fire();
   }
 
   onCollisionStart(element: GameElement, pair: Matter.Pair): void {
@@ -607,13 +895,16 @@ export class HedgehogActor extends Actor {
         const weightMultiplier = this.sprite!.scale.y;
         const damage = weightMultiplier * weightMultiplier * velocityMultiplier;
 
-        element.receiveDamage(damage);
+        element.receiveDamage(damage, this);
       }
     } else {
       this.game.log("Hit something above");
       // We check if it is a platform and if so we ignore it
 
-      if (element instanceof SyncedPlatform) {
+      if (
+        element instanceof SyncedPlatform ||
+        element.rigidBody?.label === "FloatingPlatform"
+      ) {
         pair.isActive = false;
       }
     }
@@ -733,14 +1024,29 @@ export class HedgehogActor extends Actor {
   }
 
   private syncAccessories(): void {
-    // TODO: Remove old accessories
-    Object.values(this.accessorySprites).forEach((sprite) => {
-      this.sprite!.removeChild(sprite);
-    });
-
+    Object.values(this.accessorySprites).forEach((sprite) => sprite.destroy());
     this.accessorySprites = {};
+    this.rainbowAccessoryFilters = [];
+    this.accessoryOffsetY = {};
 
-    this.options.accessories?.forEach((accessory) => {
+    const worn = wornAccessories(this.options.accessories);
+    // Every filter is its own render pass, and a hundred hogs at one pass per
+    // accessory is a slideshow. So when nothing needs the layer (no accessory
+    // with its own colour, no flag to sit between body and accessories) they
+    // ride on the body instead and share its one colour pass.
+    const onBody = !this.options.flag && worn.every(({ color }) => !color);
+    if (!onBody && !this.accessoryLayer) {
+      // Straight above the body. The flag is also inserted there later, so it
+      // ends up between the two: under the accessories, as in StaticHedgehog.
+      this.accessoryLayer = new Container();
+      const stage = this.game.app.stage;
+      stage.addChildAt(
+        this.accessoryLayer,
+        stage.getChildIndex(this.sprite!) + 1
+      );
+    }
+
+    worn.forEach(({ id: accessory, color }) => {
       const frameName = accessoryFrameName(this.options.skin, accessory);
       const frame = this.game.spritesManager.getSpriteFrames(
         frameName as AvailableSpriteFrames
@@ -753,15 +1059,61 @@ export class HedgehogActor extends Actor {
 
       const sprite = new Sprite(frame);
       this.accessorySprites[accessory] = sprite;
-      sprite.eventMode = "static";
-      sprite.anchor.set(0.5);
-      this.sprite!.addChild(sprite);
-
-      const anchor = this.skinDefinition.accessoryAnchor;
-      if (anchor) {
-        sprite.anchor.set(anchor.x, anchor.y);
+      // Uncoloured accessories take the hedgehog's colour, as they always have
+      // (and skip the filter pass entirely when there's no colour to take).
+      if (onBody) {
+        // The body's filter already colours its children.
+        this.sprite!.addChild(sprite);
+      } else if (color) {
+        const filter = new ColorMatrixFilter();
+        applyAccessoryColor(filter, color, this.hue);
+        if (color === "rainbow") {
+          this.rainbowAccessoryFilters.push(filter);
+        }
+        sprite.filters = [filter];
+        this.accessoryLayer!.addChild(sprite);
+      } else {
+        sprite.filters = this.options.color ? [this.filter] : [];
+        this.accessoryLayer!.addChild(sprite);
       }
+
+      const anchor = this.skinDefinition.accessoryAnchor ?? {
+        x: 0.5,
+        y: 0.5,
+      };
+
+      // A spinning accessory pivots on its own centre, then shifts back by
+      // the difference so it still lands where the skin anchor would have
+      // put it.
+      const spinAnchor = getAccessoryInfo(accessory).spinAnchor;
+      if (!spinAnchor) {
+        sprite.anchor.set(anchor.x, anchor.y);
+        return;
+      }
+
+      sprite.anchor.set(spinAnchor.x, spinAnchor.y);
+      this.accessoryOffsetY[accessory] =
+        (spinAnchor.y - anchor.y) * frame.height;
+      sprite.position.set(
+        (spinAnchor.x - anchor.x) * frame.width,
+        this.accessoryOffsetY[accessory]
+      );
     });
+    this.pinAccessoryLayer();
+  }
+
+  /** Move the accessories with the body, as if they were its children. */
+  private pinAccessoryLayer(): void {
+    const layer = this.accessoryLayer;
+    const sprite = this.sprite;
+    if (!layer || !sprite) {
+      return;
+    }
+    layer.position.copyFrom(sprite.position);
+    layer.rotation = sprite.rotation;
+    layer.scale.copyFrom(sprite.scale);
+    layer.alpha = sprite.alpha;
+    layer.visible = sprite.visible;
   }
 
   destroy(): void {
@@ -776,14 +1128,8 @@ export class HedgehogActor extends Actor {
     });
     this.clearOverlayAnimation();
 
-    const accessories = this.options.accessories;
-    this.options.accessories = [];
-    this.syncAccessories();
+    this.dropAccessories();
     this.syncFlag();
-
-    accessories?.forEach((accessory) => {
-      this.game.spawnAccessory(accessory, this.rigidBody!.position);
-    });
 
     this.setVelocity({
       x: 0,
@@ -809,13 +1155,20 @@ export class HedgehogActor extends Actor {
   }
 
   beforeUnload(): void {
-    clearTimeout(this.rampageTimer);
+    // Off the stage isn't stopped: a death animation would still finish, and
+    // its onComplete would spawn a ghost and revive a hog that's gone.
+    this.sprite?.stop();
+    this.cancelRampage?.();
+    this.cancelFire?.();
+    this.cancelRevive?.();
+    this.heldItem?.destroy();
+    this.heldItem = undefined;
     this.ability?.destroy();
     this.controls.destroy();
+    this.accessoryAbilities.destroy();
     this.ai.enable(false);
-    Object.values(this.accessorySprites).forEach((sprite) => {
-      this.game.app.stage.removeChild(sprite);
-    });
+    this.accessoryLayer?.destroy({ children: true });
+    this.accessoryLayer = undefined;
     this.flagContainer?.destroy({ children: true });
     this.flagContainer = undefined;
   }

@@ -1,8 +1,11 @@
 // The page under test. Deliberately tiny and React-free: it drives `HedgeHogMode` directly,
-// so a failure here is pixi's or the engine's, not Next's or React's.
+// so a failure here is pixi's or the engine's, not Next's or React's. The one exception is
+// /arena, which renders the full game the way a consumer does: as a React component.
 //
 // Everything this file needs must survive `script-src 'self'` — see server.mjs.
-import { HedgeHogMode } from "@posthog/hedgehog-mode";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { HedgeHogMode, HogWarsArena } from "@posthog/hedgehog-mode";
 
 declare global {
   interface Window {
@@ -31,6 +34,13 @@ if (process.env.HEDGEHOG_FIXTURE === "extension") {
 
 async function main(): Promise<void> {
   const container = document.getElementById("app") as HTMLDivElement;
+  if (location.pathname === "/arena") {
+    // The spec drives it through its own buttons, from inside the shadow root.
+    createRoot(container).render(
+      createElement(HogWarsArena, { config: { assetsUrl: "/assets" } })
+    );
+    return;
+  }
   const game = new HedgeHogMode({ assetsUrl: "/assets" });
   window.__game = game;
   await game.render(container);

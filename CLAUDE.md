@@ -81,13 +81,14 @@ pnpm --dir e2e run test:install   # once — downloads Playwright's chromium
 pnpm test:e2e
 ```
 
-Three routes, all served by `e2e/server.mjs` with the CSP set on the wire:
+Four routes, all served by `e2e/server.mjs` with the CSP set on the wire:
 
 | Route               | Bundle                   | Policy                                       |
 | ------------------- | ------------------------ | -------------------------------------------- |
 | `/`                 | plain library            | `script-src 'self'; worker-src 'self' blob:` |
 | `/extension`        | `pixi-eval-free` patches | `script-src 'self'; worker-src 'self' blob:` |
 | `/extension-strict` | `pixi-eval-free` patches | `script-src 'self'`                          |
+| `/arena`            | `pixi-eval-free` patches | `script-src 'self'`                          |
 
 Two things about this are load-bearing, so don't "simplify" them away:
 
@@ -100,7 +101,9 @@ Two things about this are load-bearing, so don't "simplify" them away:
   `render()` with no error at all. That's why the first two routes grant the worker: it keeps
   a worker problem from masquerading as an eval problem. `/extension-strict` takes it away on
   purpose, because that is what MV3 does — the extension survives it by setting
-  `loadTextures.config.preferWorkers = false`.
+  `loadTextures.config.preferWorkers = false`. `/arena` renders the full game (`HogWarsArena`,
+  with React, the lazy chunk and its sounds) under that same policy, since the extension can
+  open it over any site.
 
 The eval-stripping patch list lives in `hedgehog-mode-anywhere/pixi-eval-free.mjs`, shared by
 the extension build and the e2e fixtures. Each patch matches a pixi file **by path**, so a
@@ -134,11 +137,50 @@ Everything on screen is a `GameElement` (see `src/types.ts`) held in
   follow the `FlameActor` pattern: own your Matter bodies + Pixi objects, fade
   with `gsap`, and clean up in `beforeUnload()` (the engine only auto-removes a
   single `rigidBody`/`sprite`).
+- `src/mods/` — Hog Wars mods (Monsoon so far), on a page and in the arena. A
+  mod gets a `ModContext` and runs as a `GameElement` for one fight; give it
+  what it needs through the context, never an `if (mod === ...)` in the
+  engine. `mods/settings.ts` is all the main bundle should import.
 - `src/sprites/sprites.ts` — loads the packed spritesheet; animations are keyed
   like `skins/<skin>/<action>/tile`.
-- `src/actors/hedgehog/flags.ts` — the `HedgehogActorFlags` registry (name, ISO
-  code, search aliases): every UN member and observer, Taiwan, Kosovo, the UK
-  home nations, the EU and UN, territories with their own flag, and the globe.
+- `src/config/` — the hedgehog's options as plain data, published on its own
+  as `@posthog/hedgehog-mode/config`: skins, colours, the accessory registry,
+  `HedgehogActorOptions`, and `flags.ts` (the `HedgehogActorFlags` registry:
+  name, ISO code and search aliases for every UN member and observer, Taiwan,
+  Kosovo, the UK home nations, the EU and UN, territories with their own flag,
+  and the globe).
+
+### The config boundary (read before touching `src/config/`)
+
+`src/config/` imports **nothing from outside `src/config/`**, not even a type.
+Hosts import it without the engine (settings screens, stories), and PostHog
+generates its JSON schema from `HedgehogActorOptions`. One field typed with
+`HedgehogActor` drags pixi into that type graph, and pixi's mixin types crash
+`ts-json-schema-generator`. That's what 0.1.0 shipped (the catherine wheel's
+`createAbility`).
+
+So behaviour keyed by config lives on the engine side: `HEDGEHOG_SKINS`
+(`skins.ts`) for skins, `ACCESSORY_ABILITIES` (`accessory-abilities.ts`) for
+accessories. Need a helper inside config? Write it there, don't import
+`misc/utils`. It's enforced three ways:
+
+- oxlint `no-restricted-imports` on `src/config/**` (editor feedback),
+- `test/config-boundary.test.ts`: TypeScript resolves everything
+  `src/config/index.ts` reaches, types included, and fails on anything outside
+  the folder,
+- `pnpm --dir hedgehog-mode check:package` (CI, after build): publint,
+  arethetypeswrong across node10/node16/bundler resolution, and a check that
+  the built `dist/config.js` and `dist/config.d.ts` import nothing.
+
+### Package shape
+
+`exports` has `.` (everything), `./config` (data only), `./assets/*` and
+`./package.json`. Conditions are `types` + `default`, not `import`: posthog's
+Jest resolves with `require` while transforming the ESM. Types are rolled up
+into one `.d.ts` per entry (`rollupTypes`), so there are no relative imports to
+break node16 resolvers. A new public subpath needs a vite `lib.entry`, an
+`exports` key and a `typesVersions` key (for node10 resolvers like
+posthog.com's).
 
 ### Adding sprites (and flags)
 
@@ -184,7 +226,7 @@ pnpm flags                                   # regenerate every cloth + repack t
 pnpm flags:check                             # CI: fails if a cloth or the atlas is stale
 ```
 
-Then add it to `flags.ts`; a test fails if a cloth and the registry disagree.
+Then add it to `src/config/flags.ts`; a test fails if a cloth and the registry disagree.
 Never hand-edit a cloth PNG: `pnpm flags` overwrites it, and `flags:check`
 (run in CI) fails on any cloth that doesn't match its spec.
 

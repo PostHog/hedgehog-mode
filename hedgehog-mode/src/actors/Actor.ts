@@ -33,6 +33,8 @@ export class Actor implements GameElement {
   public isDragging = false;
   public isFlammable = false;
   protected currentAnimation?: AvailableAnimations;
+  // Frames per step at normal game speed; update() scales it by the game's.
+  private animationSpeed = 0.5;
   protected connectedElements: GameElement[] = [];
   protected collisionFilter: Matter.ICollisionFilter = DEFAULT_COLLISION_FILTER;
   collisionFilterOverride?: Matter.ICollisionFilter;
@@ -50,7 +52,7 @@ export class Actor implements GameElement {
   forceAngle = 0;
 
   constructor(
-    protected game: HedgehogModeInterface,
+    readonly game: HedgehogModeInterface,
     private rigidBodyOptions: Matter.IBodyDefinition = {}
   ) {}
 
@@ -145,8 +147,9 @@ export class Actor implements GameElement {
     }
     const sprite = this.sprite!;
 
+    this.animationSpeed = options.animationSpeed ?? 0.5;
     sprite.animationSpeed =
-      this.game.engine.timing.timeScale * (options.animationSpeed ?? 0.5);
+      this.game.engine.timing.timeScale * this.animationSpeed;
 
     if (this.currentAnimation === animation && !options.reset) {
       return;
@@ -268,6 +271,13 @@ export class Actor implements GameElement {
   }
 
   update(_ticker: UpdateTicker): void {
+    // Sprites animate on the real-time ticker. Follow the game's speed every
+    // frame, or one started in slow-mo stays slow (and keeps going when paused).
+    if (this.sprite) {
+      this.sprite.animationSpeed =
+        this.game.engine.timing.timeScale * this.animationSpeed;
+    }
+
     // Apply the collision filter override if it exists
     this.rigidBody!.collisionFilter.mask =
       this.collisionFilterOverride?.mask ?? this.collisionFilter.mask;
@@ -343,11 +353,20 @@ export class Actor implements GameElement {
     );
   }
 
+  /** Resting on `element`: touching it, and it's below. One of maybe several. */
+  isOn(element: GameElement): boolean {
+    return this.connectedElements.includes(element) && this.isBelow(element);
+  }
+
+  // Its top is below our middle. Not its middle: a hillside (a tall body) or
+  // another hog beside us has its middle level with or below ours, and
+  // pressing against one isn't standing on it.
+  private isBelow(element: GameElement): boolean {
+    return element.rigidBody!.bounds.min.y >= this.rigidBody!.position.y;
+  }
+
   getGround(): GameElement | undefined {
-    const ground = this.connectedElements.find((el) => {
-      // Considered ground if it is below us
-      return el.rigidBody!.position.y >= this.rigidBody!.position.y;
-    });
+    const ground = this.connectedElements.find((el) => this.isBelow(el));
 
     // Slight optimization: If we find ground then lets move it to the front of the array
     if (ground) {

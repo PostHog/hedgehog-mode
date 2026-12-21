@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 8010;
+// Override with E2E_PORT when 8010 is taken (e.g. by a devbox proxy). Playwright reuses
+// whatever already listens on the port, so a clash makes every test hit the wrong server.
+const PORT = Number(process.env.E2E_PORT || 8010);
 
 export default defineConfig({
   testDir: "./tests",
@@ -39,6 +41,7 @@ export default defineConfig({
   webServer: {
     command: "node server.mjs",
     port: PORT,
+    env: { PORT: String(PORT) },
     reuseExistingServer: !process.env.CI,
     stdout: "pipe",
   },

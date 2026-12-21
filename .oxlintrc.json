@@ -27,6 +27,35 @@
       "rules": {
         "no-console": "error"
       }
+    },
+    {
+      "files": ["hedgehog-mode/src/config/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../**",
+                  "pixi.js",
+                  "pixi.js/*",
+                  "react",
+                  "react/*",
+                  "react-dom",
+                  "react-dom/*",
+                  "matter-js",
+                  "gsap",
+                  "gsap/*",
+                  "react-shadow",
+                  "uuid"
+                ],
+                "message": "src/config is the engine-free @posthog/hedgehog-mode/config entry: it imports only from src/config (see test/config-boundary.test.ts)."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

@@ -6,8 +6,11 @@ import { AvailableSpriteFrames } from "../sprites/sprites";
 import {
   HedgehogActorAccessories,
   HedgehogActorAccessoryOption,
+  HedgehogActorColorOption,
 } from "../hedgehog-mode";
 import gsap from "gsap";
+import { applyAccessoryColor } from "../actors/hedgehog/colors";
+import { ColorMatrixFilter } from "pixi.js";
 
 export class Accessory extends Actor {
   public isInteractive = true;
@@ -33,6 +36,7 @@ export class Accessory extends Actor {
     options: {
       accessory: HedgehogActorAccessoryOption;
       position: Matter.Vector;
+      color?: HedgehogActorColorOption | null;
     }
   ) {
     super(game, {
@@ -66,6 +70,11 @@ export class Accessory extends Actor {
     }
 
     this.loadSpriteFrames([frame]);
+    if (options.color) {
+      const filter = new ColorMatrixFilter();
+      applyAccessoryColor(filter, options.color);
+      this.sprite!.filters = [filter];
+    }
     this.setScale(0.8);
 
     this.setPosition({
@@ -78,7 +87,7 @@ export class Accessory extends Actor {
       y: -5,
     });
 
-    setTimeout(() => {
+    game.clock.after(1000, () => {
       gsap.to(this.sprite!, {
         alpha: 0,
         duration: 5,
@@ -87,6 +96,6 @@ export class Accessory extends Actor {
           this.game.removeElement(this);
         },
       });
-    }, 1000);
+    });
   }
 }

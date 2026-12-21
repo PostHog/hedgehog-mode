@@ -5,13 +5,21 @@ import type { SpritesManager } from "./sprites/sprites";
 import type { HedgehogActor } from "./actors/Hedgehog";
 import {
   HedgehogActorAccessoryOption,
+  HedgehogActorColorOption,
   HedgehogActorOptions,
-} from "./actors/hedgehog/config";
+} from "./config";
 import type { GameStateManager } from "./state";
 import { HedgehogGhostActor } from "./actors/Ghost";
 import { Accessory } from "./items/Accessory";
+import type { GameClock } from "./misc/clock";
+import type { Navigator } from "./ai/navigator";
+import type { EventBus, GameEvent, GameEvents } from "./misc/events";
+import type { HogWars } from "./hogwars";
+import type { HogWarsRules, HogWarsStopOptions } from "./hogwars/session";
+import type { Hundy } from "./hundy";
+import type { HogWarsDifficulty } from "./hogwars/difficulty";
 
-export type { HedgehogActor, HedgehogActorOptions };
+export type { HedgehogActor };
 
 export type UpdateTicker = {
   deltaMS: number;
@@ -31,6 +39,10 @@ export type GameElement = {
 
 export type HedgehogModeGameState = {
   options: HedgehogActorOptions;
+  /** The last Hog Wars difficulty picked. */
+  hogWarsDifficulty?: HogWarsDifficulty;
+  /** Sound effects for Hog Wars on the page. Off unless you turn them on. */
+  hogWarsSound?: boolean;
 };
 
 export type HedgehogModeConfig = {
@@ -61,6 +73,30 @@ export type HedgehogModeConfig = {
   // origins and syncs across windows, sessions and even devices.
   onStateChange?: (state: HedgehogModeGameState) => void;
   onQuit?: (game: HedgehogModeInterface) => void;
+  /**
+   * Hears everything the game announces (see GameEvents): for analytics, say.
+   * The full-screen game opened from this config reports here too, so check
+   * `game.options.arena` to tell them apart.
+   */
+  onEvent?: (event: GameEvent, game: HedgehogModeInterface) => void;
+  /**
+   * The full-screen game (see `HogWarsArena`, which sets it): no page
+   * platforms, ground, friends or cheats, and the canvas always takes the
+   * mouse. The arena brings its own ground.
+   */
+  arena?: boolean;
+};
+
+/** The ground in the full-screen game: hills you can blow holes in. */
+export type Level = {
+  /** Top of the ground at `x`. */
+  groundY: (x: number) => number;
+  /** How far along from→to (0 to 1) the line first goes into the ground, or null. */
+  hit: (from: Matter.Vector, to: Matter.Vector) => number | null;
+  /** A crater: the ground inside the circle goes. */
+  carve: (at: Matter.Vector, radius: number) => void;
+  /** A hog walking into a low step goes up it, like stairs. */
+  climb: (body: Matter.Body, direction: number) => void;
 };
 
 export type HedgehogModeInterface = {
@@ -75,15 +111,41 @@ export type HedgehogModeInterface = {
   spawnHedgehogGhost: (position: Matter.Vector) => HedgehogGhostActor;
   spawnAccessory: (
     accessory: HedgehogActorAccessoryOption,
-    position: Matter.Vector
+    position: Matter.Vector,
+    color?: HedgehogActorColorOption | null
   ) => Accessory;
   getAllHedgehogs: () => HedgehogActor[];
   getPlayableHedgehog: () => HedgehogActor | undefined;
   removeElement: (element: GameElement) => void;
   log: (...args: unknown[]) => void;
   setSpeed: (speed: number) => void;
+  /** Game time: pauses with `setSpeed(0)`. Use it for gameplay timers. */
+  clock: GameClock;
+  /** The platform graphs hogs find their way around with. */
+  nav: Navigator;
+  /** The ctrl+d ×5 debug view is on. */
+  isDebugging: boolean;
+  events: EventBus<GameEvents>;
+  /** The running Hog Wars session, if there is one. */
+  hogwars?: HogWars;
+  /** Loads Hog Wars on first use (it's a lazy chunk) and starts a session. */
+  startHogWars: (rules?: HogWarsRules) => Promise<HogWars | undefined>;
+  /** Ends it. Returns the bots it was asked to keep, if any. */
+  stopHogWars: (options?: HogWarsStopOptions) => HedgehogActor[];
+  toggleHogWars: () => Promise<void>;
+  /** The hundy that's raining, if one is. */
+  hundy?: Hundy;
+  /** Make it rain. Ends Hog Wars: everyone's suddenly busy. */
+  startHundy: () => void;
   gameUI?: GameUI;
   stateManager?: GameStateManager;
+  /** Stopped (under the full-screen game): no physics, timers or input. */
+  isPaused: boolean;
+  /** The arena's ground, in the full-screen game. */
+  level?: Level;
+  /** Open the full-screen game over the page. This one pauses until it closes. */
+  openArena: () => void;
+  closeArena: () => void;
   destroy: () => void;
 };
 

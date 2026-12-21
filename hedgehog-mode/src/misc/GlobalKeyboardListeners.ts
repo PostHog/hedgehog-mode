@@ -1,14 +1,20 @@
 import { range, sample, uniqueId } from "./utils";
+import { normalizeEventKey } from "./keyboard";
 import { HedgehogModeInterface } from "../types";
 import {
-  HedgehogActorAccessories,
+  getAccessoryInfo,
   getRandomAccessoryCombo,
   HedgehogActorColorOptions,
-} from "../actors/hedgehog/config";
+  toAccessory,
+  wornAccessories,
+} from "../config";
 import { ShovedElement } from "../items/ShovedElement";
 
 export class GlobalKeyboardListeners {
-  constructor(private game: HedgehogModeInterface) {
+  constructor(
+    private game: HedgehogModeInterface,
+    private signal?: AbortSignal
+  ) {
     this.setupKeyboardListeners();
   }
 
@@ -25,6 +31,8 @@ export class GlobalKeyboardListeners {
 
     const secretMap: {
       keys: string[];
+      /** For the cheat event, when the keys don't spell it. */
+      name?: string;
       action: () => void;
     }[] = [
       {
@@ -35,6 +43,14 @@ export class GlobalKeyboardListeners {
             await new Promise((r) => setTimeout(r, 100));
           }
         },
+      },
+      {
+        keys: ["h", "o", "g", "w", "a", "r", "s"],
+        action: () => void this.game.toggleHogWars(),
+      },
+      {
+        keys: ["h", "u", "n", "d", "y"],
+        action: () => this.game.startHundy(),
       },
       {
         keys: ["s", "p", "a", "w", "n"],
@@ -49,7 +65,8 @@ export class GlobalKeyboardListeners {
         action: () => {
           const hedgehog = this.game.getPlayableHedgehog();
 
-          if (hedgehog?.options.skin !== "hogzilla") {
+          // In Hog Wars `f` is the trigger: holding it shouldn't set you alight.
+          if (!this.game.hogwars && hedgehog?.options.skin !== "hogzilla") {
             hedgehog?.setOnFire();
           }
         },
@@ -109,10 +126,9 @@ export class GlobalKeyboardListeners {
           // Swap whatever hat it had for the helmet; keep eyewear and the rest.
           hedgehog.updateOptions({
             accessories: [
-              ...(hedgehog.options.accessories ?? []).filter(
-                (accessory) =>
-                  HedgehogActorAccessories[accessory].group !== "headwear"
-              ),
+              ...wornAccessories(hedgehog.options.accessories)
+                .filter(({ id }) => getAccessoryInfo(id).group !== "headwear")
+                .map(toAccessory),
               "space-helmet",
             ],
           });
@@ -217,7 +233,7 @@ export class GlobalKeyboardListeners {
         },
       },
       {
-        // konami code
+        name: "konami",
         keys: [
           "arrowup",
           "arrowup",
@@ -257,7 +273,14 @@ export class GlobalKeyboardListeners {
     ];
 
     const keyDownListener = (e: KeyboardEvent): void => {
-      const key = e.key.toLowerCase();
+      // Paused under the full-screen game: what's typed there is for it.
+      if (this.game.isPaused) {
+        return;
+      }
+      const key = normalizeEventKey(e);
+      if (!key) {
+        return;
+      }
 
       lastKeys.push(key);
       if (lastKeys.length > 20) {
@@ -269,12 +292,17 @@ export class GlobalKeyboardListeners {
           lastKeys.slice(-secret.keys.length).join("") === secret.keys.join("")
         ) {
           secret.action();
+          this.game.events.emit("cheat", {
+            code: secret.name ?? secret.keys.join(""),
+          });
           lastKeys.splice(-secret.keys.length);
         }
       });
     };
 
-    window.addEventListener("keydown", keyDownListener);
+    window.addEventListener("keydown", keyDownListener, {
+      signal: this.signal,
+    });
 
     return () => {
       window.removeEventListener("keydown", keyDownListener);

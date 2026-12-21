@@ -2,7 +2,9 @@ import { COLLISIONS } from "../misc/collisions";
 import { HedgehogModeInterface, GameElement } from "../types";
 import Matter from "matter-js";
 
-const PLATFORM_HEIGHT = 5;
+export const PLATFORM_HEIGHT = 5;
+// See carryRiders.
+const CARRY_MAX = 4;
 
 export class SyncedPlatform implements GameElement {
   rigidBody: Matter.Body;
@@ -57,13 +59,53 @@ export class SyncedPlatform implements GameElement {
       rect.y + rect.height < 0 ||
       rect.x + rect.width < 0;
 
+    const from = { ...this.rigidBody.position };
     Matter.Body.setPosition(this.rigidBody, {
       x: rect.x + rect.width / 2,
       y: rect.y + PLATFORM_HEIGHT / 2,
     });
+    const dx = this.rigidBody.position.x - from.x;
+    const dy = this.rigidBody.position.y - from.y;
+    if (!isOffScreen) {
+      carryRiders(this.game, this, dx, dy);
+    }
 
     // TODO: Fix resizing of body
 
     this.rigidBody.isSensor = isOffScreen;
   }
+}
+
+/**
+ * A static platform that moved (dx, dy) takes whoever's standing on it along,
+ * if it moved at most CARRY_MAX (an animation, a bob). Matter doesn't carry
+ * what's resting on a static body it teleports: riders would slide off, or
+ * drop a pixel and "fall" every frame. Further (scrolling) leaves them be.
+ */
+export function carryRiders(
+  game: HedgehogModeInterface,
+  platform: GameElement,
+  dx: number,
+  dy: number
+): void {
+  if (
+    (dx === 0 && dy === 0) ||
+    Math.abs(dx) > CARRY_MAX ||
+    Math.abs(dy) > CARRY_MAX
+  ) {
+    return;
+  }
+  for (const hog of game.getAllHedgehogs()) {
+    if (hog.rigidBody && !hog.isDragging && hog.isOn(platform)) {
+      Matter.Body.translate(hog.rigidBody, { x: dx, y: dy });
+    }
+  }
+}
+
+/** Platforms the page currently offers (on screen, solid). */
+export function solidPlatforms(elements: GameElement[]): SyncedPlatform[] {
+  return elements.filter(
+    (el): el is SyncedPlatform =>
+      el instanceof SyncedPlatform && !el.rigidBody.isSensor
+  );
 }

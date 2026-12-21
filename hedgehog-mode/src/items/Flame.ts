@@ -34,6 +34,9 @@ export class FlameActor extends Actor {
     position: Matter.Vector,
     velocity: Matter.Vector
   ): void {
+    if (TOTAL_NUM_FLAMES > 200) {
+      return;
+    }
     const flame = new FlameActor(game);
     flame.setPosition({
       x: position.x,
@@ -74,7 +77,7 @@ export class FlameActor extends Actor {
     this.sprite!.anchor.set(0.5, 0);
     this.setScale(0.4);
 
-    setTimeout(() => {
+    game.clock.after(1000, () => {
       gsap.to(this, {
         fadeValue: 1,
         duration: 1,
@@ -83,7 +86,7 @@ export class FlameActor extends Actor {
           this.game.removeElement(this);
         },
       });
-    }, 1000);
+    });
 
     TOTAL_NUM_FLAMES++;
   }

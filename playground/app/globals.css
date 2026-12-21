@@ -18,3 +18,30 @@ body {
     text-wrap: balance;
   }
 }
+
+/* The hero's floating snippets bob about a bit: moving platforms for the hogs. */
+@keyframes drift {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: 6px -4px;
+  }
+  50% {
+    translate: 0 -8px;
+  }
+  75% {
+    translate: -6px -3px;
+  }
+}
+
+.drift {
+  animation: drift 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drift {
+    animation: none;
+  }
+}

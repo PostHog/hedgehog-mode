@@ -2,6 +2,7 @@ import { CSSProperties, useId } from "react";
 import spritesData from "../../assets/sprites.json";
 import { HedgehogActorOptions } from "../config";
 import {
+  heldWeapon,
   HedgehogActorColorOption,
   HedgehogActorFlags,
   wornAccessories,
@@ -193,6 +194,7 @@ export function StaticHedgehog({
   // useId's output (e.g. «r0») isn't a safe url(#...) fragment.
   const baseFilterId = `hedgehog-accessory-${useId().replace(/[^\w-]/g, "")}`;
   const accessories = wornAccessories(options.accessories);
+  const weapon = heldWeapon(options.weapon);
   const hasColoredAccessory = accessories.some(({ color }) => color);
   const spriteName = `skins/${options.skin ?? "default"}/idle/tile000.png`;
   const baseStyle = getSpriteStyle(spriteName, assetsUrl);
@@ -258,6 +260,11 @@ export function StaticHedgehog({
           />
         );
       })}
+
+      {/* Held weapon: the art carries its own paw, in the 80px hog frame */}
+      {weapon && (
+        <div style={getSpriteStyle(`weapons/${weapon}-held.png`, assetsUrl)} />
+      )}
     </div>
   );
 }

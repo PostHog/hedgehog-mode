@@ -136,10 +136,15 @@ Everything on screen is a `GameElement` (see `src/types.ts`) held in
     shrinking and fading with height. Skin frames carry **no baked-in
     shadow**; draw new ones without it.
 - `src/items/` — standalone entities: `Flame`, `SpiderWebActor`, `Ground`,
-  `SyncedPlatform`, `Accessory`. Self-fading visual entities (flames, webs)
+  `SyncedPlatform`, `Accessory`, `Pizza` (pizza mode). Self-fading visual entities (flames, webs)
   follow the `FlameActor` pattern: own your Matter bodies + Pixi objects, fade
   with `gsap`, and clean up in `beforeUnload()` (the engine only auto-removes a
   single `rigidBody`/`sprite`).
+- `src/hogwars/` — the lazy Hog Wars chunk. `Armory` is everything weapons
+  and projectiles ask of the game; `HogWars` (a round, with rules, bots and a
+  scoreboard) and `FreePlay` (the `weapon` option: armed all the time, `f`
+  fires, knockouts respawn) both extend it. Weapon code takes an `Armory`,
+  never the session.
 - `src/mods/` — Hog Wars mods (Monsoon so far), on a page and in the arena. A
   mod gets a `ModContext` and runs as a `GameElement` for one fight; give it
   what it needs through the context, never an `if (mod === ...)` in the

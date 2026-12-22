@@ -16,6 +16,9 @@ import {
   HedgehogActorFlagOptions,
   HedgehogActorFlags,
   HedgehogActorSkinOptions,
+  HedgehogActorWeaponOption,
+  HedgehogActorWeaponOptions,
+  heldWeapon,
   searchFlags,
   toAccessory,
   wornAccessories,
@@ -93,7 +96,7 @@ export function HedgehogCustomization({
   const updateCustomization = (
     customization: Pick<
       HedgehogActorOptions,
-      "accessories" | "color" | "skin" | "flag"
+      "accessories" | "color" | "skin" | "flag" | "weapon"
     >
   ) => {
     if (selectedFriendId) {
@@ -198,6 +201,8 @@ export function HedgehogCustomization({
           assetsUrl={resolvedAssetsUrl}
           accessories={selectedConfig?.accessories ?? []}
           setAccessories={(accessories) => updateCustomization({ accessories })}
+          weapon={heldWeapon(selectedConfig?.weapon)}
+          setWeapon={(weapon) => updateCustomization({ weapon })}
         />
         <HedgehogSkins
           assetsUrl={resolvedAssetsUrl}
@@ -241,6 +246,18 @@ function HedgehogOptions({ config, setConfig }: HedgehogOptionsProps) {
         title="If enabled you can use the WASD or arrow key + space to move around and jump."
       >
         Keyboard controls (WASD / arrow keys)
+      </Switch>
+      <Switch
+        checked={config.collectibles_enabled ?? false}
+        onChange={(val) =>
+          setConfig({
+            ...config,
+            collectibles_enabled: val,
+          })
+        }
+        title="Pizzas hover over the page, a slice disappearing every few seconds. Get to one first and you eat what's left: a whole pizza makes you 20% bigger."
+      >
+        Pizza mode
       </Switch>
     </div>
   );
@@ -334,10 +351,14 @@ function HedgehogAccessories({
   assetsUrl,
   accessories,
   setAccessories,
+  weapon,
+  setWeapon,
 }: {
   assetsUrl: string;
   accessories: HedgehogActorAccessory[];
   setAccessories: (accessories: HedgehogActorAccessory[]) => void;
+  weapon: HedgehogActorWeaponOption | null;
+  setWeapon: (weapon: HedgehogActorWeaponOption | null) => void;
 }) {
   const worn = wornAccessories(accessories);
   const save = (next: HedgehogActorWornAccessory[]) =>
@@ -410,6 +431,33 @@ function HedgehogAccessories({
           </div>
         );
       })}
+      {/* Held all the time, Hog Wars or not: F fires it (with keyboard controls on). */}
+      <div className="AccessorySlot">
+        <span className="AccessorySlotTitle">weapon</span>
+        <ScrollRow>
+          <Button
+            active={!weapon}
+            onClick={() => setWeapon(null)}
+            title="nothing"
+          >
+            <HedgehogProfileImage size={64} assetsUrl={assetsUrl} />
+          </Button>
+          {HedgehogActorWeaponOptions.map((kind) => (
+            <Button
+              key={kind}
+              active={weapon === kind}
+              onClick={() => setWeapon(weapon === kind ? null : kind)}
+              title={`${kind} (F to fire, with keyboard controls on)`}
+            >
+              <HedgehogProfileImage
+                size={64}
+                weapon={kind}
+                assetsUrl={assetsUrl}
+              />
+            </Button>
+          ))}
+        </ScrollRow>
+      </div>
     </div>
   );
 }

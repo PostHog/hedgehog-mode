@@ -22,10 +22,12 @@ import {
 import { SpritesManager } from "./sprites/sprites";
 import { HedgehogActor } from "./actors/Hedgehog";
 import { Ground } from "./items/Ground";
+import { PizzaMode } from "./items/Pizza";
 import { SyncedPlatform } from "./items/SyncedPlatform";
 import { Actor } from "./actors/Actor";
 import { GlobalKeyboardListeners } from "./misc/GlobalKeyboardListeners";
 import {
+  heldWeapon,
   HedgehogActorAccessoryOption,
   HedgehogActorColorOption,
   HedgehogActorOptions,
@@ -38,7 +40,7 @@ import { guardMissingUniforms } from "./misc/uniformSync";
 import { GameClock } from "./misc/clock";
 import { Navigator } from "./ai/navigator";
 import { EventBus, GameEvent, GameEvents } from "./misc/events";
-import type { HogWars } from "./hogwars";
+import type { FreePlay, HogWars } from "./hogwars";
 import type { HogWarsRules, HogWarsStopOptions } from "./hogwars/session";
 import { Hundy } from "./hundy";
 
@@ -102,6 +104,8 @@ export class HedgeHogMode implements HedgehogModeInterface {
   );
   nav: Navigator = new Navigator(this);
   hogwars?: HogWars;
+  // Weapons outside Hog Wars, while any hog carries one. Same lazy chunk.
+  private freePlay?: FreePlay | "loading";
   hundy?: Hundy;
   level?: Level;
   /** The full-screen game is open over this one (see openArena). */
@@ -308,6 +312,10 @@ export class HedgeHogMode implements HedgehogModeInterface {
       if (this.destroyed || this.hogwars) {
         return this.hogwars;
       }
+      // Hog Wars hands out its own weapons.
+      if (this.freePlay !== "loading") {
+        this.freePlay?.stop();
+      }
       this.hogwars = startHogWars(this, rules);
       // It owns the mouse, so it has to sit above the page's own layers.
       this.ref?.classList.add("GameContainer--hogwars");
@@ -344,6 +352,31 @@ export class HedgeHogMode implements HedgehogModeInterface {
     } else {
       await this.startHogWars();
     }
+  }
+
+  /** Starts FreePlay once a hog's options carry a weapon (it ends itself). */
+  private syncFreePlay(): void {
+    if (
+      this.freePlay ||
+      this.hogwars ||
+      this.options.arena ||
+      !this.getAllHedgehogs().some((hog) => heldWeapon(hog.options.weapon))
+    ) {
+      return;
+    }
+    this.freePlay = "loading";
+    import("./hogwars")
+      .then(({ startFreePlay }) => {
+        this.freePlay = undefined;
+        if (!this.destroyed && !this.hogwars) {
+          this.freePlay = startFreePlay(
+            this,
+            () => (this.freePlay = undefined)
+          );
+        }
+      })
+      // Stays "loading": no retrying a failed chunk every frame.
+      .catch((error) => this.log("Couldn't load weapons", error));
   }
 
   getPlayableHedgehog(): HedgehogActor | undefined {
@@ -426,6 +459,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
         this.setPointerEvents(shouldHavePointerEvents);
       }
       this.nav.update();
+      this.syncFreePlay();
 
       // Render PIXI stage
       this.app.render();
@@ -537,7 +571,7 @@ export class HedgeHogMode implements HedgehogModeInterface {
       return;
     }
     new GlobalKeyboardListeners(this, signal);
-    this.elements.push(new Ground(this));
+    this.elements.push(new Ground(this), new PizzaMode(this));
     this.stateManager = new GameStateManager(this, this.options);
   }
 

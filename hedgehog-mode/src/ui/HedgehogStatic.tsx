@@ -12,6 +12,7 @@ export function HedgehogImage({
   color,
   size,
   skin = "default",
+  weapon,
   assetsUrl,
 }: HedgehogImageProps) {
   const imgSize = size ?? 60;
@@ -24,10 +25,12 @@ export function HedgehogImage({
             skin,
             accessories,
             color,
+            weapon,
           }),
           skin,
           accessories,
           color,
+          weapon,
         }}
         size={imgSize}
         assetsUrl={assetsUrl}

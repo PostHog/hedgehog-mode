@@ -362,7 +362,14 @@ export class HedgehogActor extends Actor {
     if (downEvent.pointerType !== "mouse") {
       this.ai.run("wave");
     }
+    // Grabbing him is driving him too: the AI drops its route and waits.
+    this.ai.yieldToPlayer();
     super.startDrag(downEvent);
+  }
+
+  // The wait for the AI starts over from when he's put down.
+  protected onDragEnd(): void {
+    this.ai.yieldToPlayer();
   }
 
   updateOptions(options: Partial<HedgehogActorOptions>): void {
@@ -379,12 +386,14 @@ export class HedgehogActor extends Actor {
     }
   }
 
-  public override setScale(scale: number): void {
+  // `giant` (stomping the page on landing) comes with growing, unless the
+  // caller says otherwise: eating pizza makes you big, not a kaiju.
+  public override setScale(scale: number, giant = scale > 1): void {
     // An explicit size command owns the scale from this point on. Otherwise the
     // entrance tween can finish later and restore a giant hedgehog to size 1.
     gsap.killTweensOf(this.sprite!.scale);
     super.setScale(scale);
-    this.isGiant = scale > 1;
+    this.isGiant = giant;
   }
 
   // Skin can change at runtime (e.g. "become spiderhog"), so keep the skin

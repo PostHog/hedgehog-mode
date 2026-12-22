@@ -5,8 +5,6 @@ import {
   HedgehogActorColorOptions,
   HedgehogActorSkinOption,
 } from "../config";
-import { FlameActor } from "../items/Flame";
-import { ShovedElement } from "../items/ShovedElement";
 import { sample, uniqueId } from "../misc/utils";
 import type {
   GameElement,
@@ -42,19 +40,10 @@ import { ModRunner, RunningMod } from "../mods";
 import { ModId, setModOn } from "../mods/settings";
 import { Brain, SKILLS } from "./brain";
 import { popText } from "../misc/popText";
-import { solidPlatforms } from "../items/SyncedPlatform";
 import { Pickup, PickupKind, PickupSpot } from "./pickups";
-import {
-  blast,
-  distanceToBounds,
-  muzzleFlash,
-  Grenade,
-  Projectile,
-  Shot,
-  STEP_MS,
-} from "./projectiles";
 import { Scoreboard, ScoreLine } from "./scoreboard";
-import { Weapon, WEAPONS, WeaponKind } from "./weapons";
+import { Armory } from "./armory";
+import type { WeaponKind } from "./weapons";
 
 // Share of bots that drop in at double size. Giants rampage like the `giant`
 // cheat's, so whatever they land on gets knocked off the page.
@@ -78,8 +67,6 @@ const COUNTDOWN_FROM = 3;
 const PICKUP_EVERY_MS = 3500;
 const MAX_PICKUPS = 5;
 const PIZZA_HEALS = 40;
-// Explosions blow a hole in the arena's ground this big, for their splash.
-const CRATER = 0.45;
 // Your knockouts (and yours getting knocked out) play in slow motion: this fraction of normal speed, for this
 // long in real time, easing back to full speed over the second half.
 const SLOWMO_SPEED = 0.25;
@@ -138,19 +125,15 @@ export type HogWarsSnapshot = {
  * It's a GameElement so the engine ticks it with everything else (and the
  * clock pauses it with everything else).
  */
-export class HogWars implements GameElement {
+export class HogWars extends Armory implements GameElement {
   isInteractive = false;
   readonly scoreboard = new Scoreboard();
-  readonly projectiles = new Set<Projectile>();
   readonly pickups = new Set<Pickup>();
   /** Who last hit each hog, and when (game time). Bots hold grudges. */
   readonly lastAttacker = new Map<
     HedgehogActor,
     { hog: HedgehogActor; at: number }
   >();
-  /** Downwards acceleration, px per step², from the engine's gravity. */
-  readonly gravity: number;
-  private weapons = new Map<HedgehogActor, Weapon>();
   private brains = new Map<HedgehogActor, Brain>();
   private bots = new Set<HedgehogActor>();
   private names = new Map<HedgehogActor, string>();
@@ -172,11 +155,10 @@ export class HogWars implements GameElement {
   private modRunner?: ModRunner;
 
   constructor(
-    readonly game: HedgehogModeInterface,
+    game: HedgehogModeInterface,
     private rules: HogWarsRules = {}
   ) {
-    const { gravity } = game.engine;
-    this.gravity = gravity.y * gravity.scale * STEP_MS * STEP_MS;
+    super(game);
     this.level = game.stateManager?.getState().hogWarsDifficulty ?? "medium";
     if (!game.options.arena) {
       this.sounds = new SoundEffects(game, `${game.options.assetsUrl}/sounds`);
@@ -316,10 +298,6 @@ export class HogWars implements GameElement {
     return this.phase === "fighting";
   }
 
-  get aliveCombatants(): HedgehogActor[] {
-    return [...this.weapons.keys()].filter((hog) => !hog.isDead);
-  }
-
   maxHealthOf(hog: HedgehogActor): number {
     return hog.isGiant ? GIANT.health : HEDGEHOG_MAX_HEALTH;
   }
@@ -330,22 +308,12 @@ export class HogWars implements GameElement {
     this.changed();
   }
 
-  /** What a hog holds when it has nothing better: what it spawns with. */
   defaultWeaponOf(hog: HedgehogActor): WeaponKind {
     return hog.isGiant ? GIANT.weapon : "gun";
   }
 
-  /** Multiplies every weapon's cooldown. */
   cooldownScaleOf(hog: HedgehogActor): number {
     return hog.isGiant ? GIANT.cooldownScale : 1;
-  }
-
-  weaponOf(hog: HedgehogActor): Weapon | undefined {
-    return this.weapons.get(hog);
-  }
-
-  platforms() {
-    return solidPlatforms(this.game.elements);
   }
 
   /** How many bots are after each hog. */
@@ -377,88 +345,6 @@ export class HogWars implements GameElement {
   }
 
   // --- Actions ---
-
-  equip(hog: HedgehogActor, kind: WeaponKind): void {
-    this.weapons.get(hog)?.destroy();
-    const weapon = new Weapon(this, hog, kind);
-    this.weapons.set(hog, weapon);
-    hog.heldItem = weapon;
-    this.changed();
-  }
-
-  spawnProjectile(
-    owner: HedgehogActor,
-    kind: WeaponKind,
-    at: Vec,
-    velocity: Vec
-  ): void {
-    const projectile =
-      WEAPONS[kind].projectile === "grenade"
-        ? new Grenade(this, owner, at, velocity)
-        : new Shot(this, owner, kind, at, velocity);
-    this.projectiles.add(projectile);
-    this.game.elements.push(projectile);
-    this.game.events.emit("fire", { owner, kind });
-    if (WEAPONS[kind].projectile !== "grenade") {
-      muzzleFlash(this, at);
-    }
-  }
-
-  /** A direct hit: knock them back, then hurt them. */
-  hit(victim: HedgehogActor, damage: number, source: HedgehogActor, push: Vec) {
-    if (victim.isDead) {
-      return;
-    }
-    const velocity = victim.rigidBody!.velocity;
-    victim.stagger(120 + Math.hypot(push.x, push.y) * 25);
-    victim.setVelocity({
-      x: velocity.x + push.x,
-      y: Math.min(velocity.y, velocity.y + push.y),
-    });
-    victim.receiveDamage(damage, source);
-  }
-
-  /** Splash: hurt and fling every hog in range, and knock the page about. */
-  explode(at: Vec, kind: WeaponKind, owner: HedgehogActor): void {
-    const { splashRadius: radius, damage, knockback } = WEAPONS[kind];
-    for (const hog of this.aliveCombatants) {
-      const distance = distanceToBounds(at, hog.rigidBody!);
-      if (distance > radius) {
-        continue;
-      }
-      const falloff = 1 - distance / radius;
-      const center = hog.rigidBody!.position;
-      const away = Math.hypot(center.x - at.x, center.y - at.y) || 1;
-      const push = {
-        x: ((center.x - at.x) / away) * knockback * falloff,
-        // Always some lift: explosions throw you, they don't slide you.
-        y: (Math.min(0, center.y - at.y) / away - 0.8) * knockback * falloff,
-      };
-      // Rocket jumping is allowed, at a discount.
-      const scale = hog === owner ? 0.5 : 1;
-      this.hit(hog, damage * (0.35 + 0.65 * falloff) * scale, owner, push);
-    }
-
-    for (const platform of this.platforms()) {
-      const distance = distanceToBounds(at, platform.rigidBody);
-      if (distance > radius) {
-        continue;
-      }
-      const falloff = 1 - distance / radius;
-      const side = Math.sign(platform.rigidBody.position.x - at.x) || 1;
-      ShovedElement.shove(
-        this.game,
-        platform.ref,
-        { x: side * (2 + 6 * falloff), y: -(4 + 8 * falloff) },
-        side * 0.15 * falloff
-      );
-    }
-
-    this.game.level?.carve(at, radius * CRATER);
-    this.game.events.emit("explosion", { at, kind, owner });
-    FlameActor.fireBurst(this.game, at);
-    blast(this, at, radius);
-  }
 
   /** Try to pick something up. False leaves it there (pizza when you're full). */
   collect(hog: HedgehogActor, pickup: Pickup): boolean {

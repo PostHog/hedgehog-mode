@@ -4,9 +4,10 @@ import type { UpdateTicker } from "../types";
 import type { AvailableSpriteFrames } from "../sprites/sprites";
 import { BODY_Y_OFFSETS } from "../sprites/body-offsets";
 import { ballisticVelocity, gaussian, Vec } from "./aim";
-import type { HogWars } from "./session";
+import type { HedgehogActorWeaponOption } from "../config";
+import type { Armory } from "./armory";
 
-export type WeaponKind = "gun" | "bazooka" | "grenade";
+export type WeaponKind = HedgehogActorWeaponOption;
 
 export type WeaponDefinition = {
   /** Bullets and rockets fly straight; a grenade is a bouncing body on a fuse. */
@@ -114,7 +115,7 @@ export class Weapon implements HeldItem {
   private destroyed = false;
 
   constructor(
-    private session: HogWars,
+    private session: Armory,
     private hog: HedgehogActor,
     readonly kind: WeaponKind
   ) {

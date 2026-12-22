@@ -27,8 +27,6 @@ const cheatSheetMessages: GameUIProps["messages"] = [
   {
     words: [
       "try",
-      { text: "fff", style: { color: "orange" } },
-      "or",
       { text: "fire", style: { color: "orange" } },
       "to heat things up.",
       { text: "hello", style: { fontWeight: "bold" } },

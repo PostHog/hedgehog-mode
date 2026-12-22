@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { heldWeapon } from "../src/config";
-import { scaleAfterPizza } from "../src/items/Pizza";
+import { heldWeapon, pizzaModeOn } from "../src/config";
+import { scaleAfterPizza, shrunkScale } from "../src/items/Pizza";
 
 describe("pizza mode", () => {
   it("grows you by 20% a whole pizza, by its share for what's left", () => {
@@ -22,5 +22,27 @@ describe("heldWeapon", () => {
     expect(heldWeapon("lightsaber")).toBeNull();
     expect(heldWeapon(null)).toBeNull();
     expect(heldWeapon(undefined)).toBeNull();
+  });
+});
+
+describe("pizza wearing off", () => {
+  it("shrinks 1% of your normal size a second, and stops there", () => {
+    expect(shrunkScale(1.2, 1, 1000)).toBeCloseTo(1.19);
+    expect(shrunkScale(2.4, 2, 1000)).toBeCloseTo(2.38);
+    expect(shrunkScale(1.2, 1, 20000)).toBe(1);
+    expect(shrunkScale(1.005, 1, 1000)).toBe(1);
+  });
+});
+
+describe("pizzaModeOn", () => {
+  it("is on for the player unless switched off, off for everyone else", () => {
+    expect(pizzaModeOn({ id: "player", player: true })).toBe(true);
+    expect(
+      pizzaModeOn({ id: "player", player: true, collectibles_enabled: false })
+    ).toBe(false);
+    expect(pizzaModeOn({ id: "friend" })).toBe(false);
+    expect(pizzaModeOn({ id: "friend", collectibles_enabled: true })).toBe(
+      true
+    );
   });
 });

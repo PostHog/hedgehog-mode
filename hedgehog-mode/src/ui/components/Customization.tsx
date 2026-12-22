@@ -19,6 +19,7 @@ import {
   HedgehogActorWeaponOption,
   HedgehogActorWeaponOptions,
   heldWeapon,
+  pizzaModeOn,
   searchFlags,
   toAccessory,
   wornAccessories,
@@ -248,7 +249,7 @@ function HedgehogOptions({ config, setConfig }: HedgehogOptionsProps) {
         Keyboard controls (WASD / arrow keys)
       </Switch>
       <Switch
-        checked={config.collectibles_enabled ?? false}
+        checked={pizzaModeOn(config)}
         onChange={(val) =>
           setConfig({
             ...config,
@@ -431,7 +432,7 @@ function HedgehogAccessories({
           </div>
         );
       })}
-      {/* Held all the time, Hog Wars or not: F fires it (with keyboard controls on). */}
+      {/* Held all the time, Hog Wars or not: a click (or F) fires it at the mouse. */}
       <div className="AccessorySlot">
         <span className="AccessorySlotTitle">weapon</span>
         <ScrollRow>
@@ -447,7 +448,7 @@ function HedgehogAccessories({
               key={kind}
               active={weapon === kind}
               onClick={() => setWeapon(weapon === kind ? null : kind)}
-              title={`${kind} (F to fire, with keyboard controls on)`}
+              title={`${kind}: click (or F) to fire at the mouse`}
             >
               <HedgehogProfileImage
                 size={64}

@@ -58,6 +58,9 @@ export type HedgehogActorWeaponOption =
   (typeof HedgehogActorWeaponOptions)[number];
 
 /** `weapon` as stored, or null: it's restored from unvalidated storage. */
+export const pizzaModeOn = (options: HedgehogActorOptions): boolean =>
+  options.collectibles_enabled ?? !!options.player;
+
 export const heldWeapon = (weapon: unknown): HedgehogActorWeaponOption | null =>
   HedgehogActorWeaponOptions.includes(weapon as HedgehogActorWeaponOption)
     ? (weapon as HedgehogActorWeaponOption)
@@ -245,7 +248,10 @@ export type HedgehogActorOptions = {
   ai_enabled?: boolean;
   interactions_enabled?: boolean;
   controls_enabled?: boolean;
-  /** Pizza mode: pizzas hover over the page, and eating them grows you. */
+  /**
+   * Pizza mode: pizzas hover over the page, and eating them grows you (for a
+   * while). On for the player unless switched off. Read with `pizzaModeOn`.
+   */
   collectibles_enabled?: boolean;
   onClick?: () => void;
   friends?: Pick<

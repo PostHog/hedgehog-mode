@@ -128,6 +128,8 @@ export type HedgehogModeInterface = {
   events: EventBus<GameEvents>;
   /** The running Hog Wars session, if there is one. */
   hogwars?: HogWars;
+  /** Where the mouse last was, in page (= world) coordinates. */
+  mousePosition?: Matter.Vector;
   /** Loads Hog Wars on first use (it's a lazy chunk) and starts a session. */
   startHogWars: (rules?: HogWarsRules) => Promise<HogWars | undefined>;
   /** Ends it. Returns the bots it was asked to keep, if any. */

@@ -181,10 +181,17 @@ export class Actor implements GameElement {
   }
 
   public setScale(scale: number): void {
-    this.sprite!.scale.set(scale, scale);
+    // Keep the way he faces (the sign of x) and how he's moving: the body is
+    // rebuilt from scratch.
+    const sprite = this.sprite!;
+    const velocity = this.rigidBody && { ...this.rigidBody.velocity };
+    sprite.scale.set(sprite.scale.x < 0 ? -scale : scale, scale);
     // We need to reload the body whenever the scale changes
     // Ideally we would just fix this
     this.loadRigidBody(true);
+    if (velocity) {
+      Matter.Body.setVelocity(this.rigidBody!, velocity);
+    }
   }
 
   protected setupSpriteEvents(): void {}

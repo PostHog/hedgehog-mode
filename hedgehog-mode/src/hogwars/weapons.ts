@@ -159,6 +159,12 @@ export class Weapon implements HeldItem {
       return;
     }
     this.lastFiredAt = this.session.game.clock.now;
+    if (this.aim) {
+      // Turn to it first, and re-pin the weapon, so the shot leaves the front.
+      const x = this.hog.rigidBody!.position.x;
+      this.hog.setDirection(this.aim.x < x ? "left" : "right");
+      this.update({ deltaMS: 0, deltaTime: 0 });
+    }
     const { projectile, speed, spread, recoil } = this.definition;
     const muzzle = this.muzzle();
     const facing = this.facing;

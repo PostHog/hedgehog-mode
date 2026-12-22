@@ -1,5 +1,6 @@
 import { Sprite } from "pixi.js";
 import type { HedgehogActor } from "../actors/Hedgehog";
+import { pizzaModeOn } from "../config";
 import { popText } from "../misc/popText";
 import { sample } from "../misc/utils";
 import type { AvailableSpriteFrames } from "../sprites/sprites";
@@ -18,8 +19,12 @@ const MAX_PIZZAS = 3;
 const SPAWN_EVERY_MS = 5000;
 // A whole pizza grows you this much; what's left of one, its share of it.
 const GROWTH = 0.2;
-// ponytail: no way back down but a reload (or the shrink cheat).
 const MAX_SCALE = 2.5;
+// Then it wears off: this much of your normal size a second, until you're
+// back to it. A whole pizza lasts 20s.
+const SHRINK_PER_SECOND = 0.01;
+// ...a step at a time: resizing rebuilds the body.
+const SHRINK_STEP_MS = 1000;
 // Half the size of the box a hog has to touch to eat it.
 const REACH = 14;
 // How high it hovers over its platform.
@@ -32,16 +37,25 @@ export function scaleAfterPizza(scale: number, slicesLeft: number): number {
   return Math.max(scale, Math.min(MAX_SCALE, grown));
 }
 
+/** A pizza-grown hog's scale `ms` later, shrinking back to `base`. */
+export function shrunkScale(scale: number, base: number, ms: number): number {
+  return Math.max(base, scale - (base * SHRINK_PER_SECOND * ms) / 1000);
+}
+
 /**
  * Pizza mode: up to three pizzas hover over the page's platforms, a slice
- * vanishing every few seconds, and any hog with `collectibles_enabled` that
- * gets to one eats what's left and grows by its share. Sits out Hog Wars.
+ * vanishing every few seconds, and any hog in pizza mode (`pizzaModeOn`) that
+ * gets to one eats what's left and grows by its share, then slowly shrinks
+ * back. Sits out Hog Wars.
  */
 export class PizzaMode implements GameElement {
   isInteractive = false;
   readonly pizzas = new Set<Pizza>();
   // Full, so the first one turns up as soon as you switch it on.
   private sinceSpawn = SPAWN_EVERY_MS;
+  // Hogs still bigger from pizza, and the size they shrink back to.
+  readonly grown = new Map<HedgehogActor, number>();
+  private sinceShrink = 0;
 
   constructor(readonly game: HedgehogModeInterface) {}
 
@@ -50,17 +64,15 @@ export class PizzaMode implements GameElement {
     return this.game
       .getAllHedgehogs()
       .filter(
-        (hog) =>
-          hog.options.collectibles_enabled && !hog.isDead && hog.rigidBody
+        (hog) => pizzaModeOn(hog.options) && !hog.isDead && hog.rigidBody
       );
   }
 
   update(ticker: UpdateTicker): void {
+    this.shrink(ticker.deltaMS);
     const on =
       !this.game.hogwars &&
-      this.game
-        .getAllHedgehogs()
-        .some((hog) => hog.options.collectibles_enabled);
+      this.game.getAllHedgehogs().some((hog) => pizzaModeOn(hog.options));
     if (!on) {
       [...this.pizzas].forEach((pizza) => this.game.removeElement(pizza));
       this.sinceSpawn = SPAWN_EVERY_MS;
@@ -75,6 +87,33 @@ export class PizzaMode implements GameElement {
       this.sinceSpawn = 0;
       this.spawn();
     }
+  }
+
+  /** Pizza wears off, pizza mode or not. */
+  private shrink(deltaMS: number): void {
+    this.sinceShrink += deltaMS;
+    if (this.sinceShrink < SHRINK_STEP_MS) {
+      return;
+    }
+    const hogs = new Set(this.game.getAllHedgehogs());
+    for (const [hog, base] of this.grown) {
+      const scale = Math.abs(hog.sprite?.scale.y ?? 0);
+      // Gone, or resized by something else since: not ours to shrink.
+      if (!hogs.has(hog) || scale <= base) {
+        this.grown.delete(hog);
+        continue;
+      }
+      // Rebuilding the body mid-drag would drop him.
+      if (hog.isDragging || hog.isDead) {
+        continue;
+      }
+      const next = shrunkScale(scale, base, this.sinceShrink);
+      hog.setScale(next, hog.isGiant);
+      if (next === base) {
+        this.grown.delete(hog);
+      }
+    }
+    this.sinceShrink = 0;
   }
 
   private spawn(): void {
@@ -160,6 +199,9 @@ class Pizza implements GameElement {
   private eat(hog: HedgehogActor): void {
     const slicesLeft = SLICES - this.slicesGone;
     const scale = Math.abs(hog.sprite!.scale.y);
+    if (!this.mode.grown.has(hog)) {
+      this.mode.grown.set(hog, scale);
+    }
     // Growing on pizza isn't the same as turning giant: no stomping the page.
     hog.setScale(scaleAfterPizza(scale, slicesLeft), hog.isGiant);
     const percent = Math.round((GROWTH * 100 * slicesLeft) / SLICES);

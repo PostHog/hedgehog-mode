@@ -32,6 +32,7 @@ import { FLAG_CLOTH_ORIGIN, FLAG_GLOBE_CENTER } from "../sprites/flag-layout";
 import { AvailableSkins, type AvailableSpriteFrames } from "../sprites/sprites";
 import { accessoryFrameName } from "../sprites/accessory-frame";
 import { FlagCloth } from "./hedgehog/flag-cloth";
+import { HedgehogShadow } from "./hedgehog/shadow";
 import type { GameClock } from "../misc/clock";
 import type { Navigator } from "../ai/navigator";
 
@@ -133,6 +134,7 @@ export class HedgehogActor extends Actor {
   private filter = new ColorMatrixFilter();
   interface: HedgehogActorInterface;
   accessoryAbilities: HedgehogAccessoryAbilities;
+  private shadow: HedgehogShadow;
 
   hitBoxModifier = {
     left: 0.24,
@@ -149,6 +151,7 @@ export class HedgehogActor extends Actor {
   ) {
     super(game);
     this.updateSprite("jump");
+    this.shadow = new HedgehogShadow(this);
     this.isInteractive = options.interactions_enabled ?? true;
     this.ai = new HedgehogActorAI(this);
     this.controls = new HedgehogActorControls(this);
@@ -743,6 +746,7 @@ export class HedgehogActor extends Actor {
     // Before the isDead return: a knocked-out hog's accessories and weapon
     // have to follow it (and hide with it) too.
     this.pinAccessoryLayer();
+    this.shadow.update();
     this.heldItem?.update(ticker);
 
     if (this.isDead) {
@@ -1171,5 +1175,6 @@ export class HedgehogActor extends Actor {
     this.accessoryLayer = undefined;
     this.flagContainer?.destroy({ children: true });
     this.flagContainer = undefined;
+    this.shadow.destroy();
   }
 }

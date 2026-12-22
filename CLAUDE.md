@@ -132,6 +132,9 @@ Everything on screen is a `GameElement` (see `src/types.ts`) held in
     `if (skin === ...)` branches in the actor.**
   - `abilities.ts` — active per-skin behaviours (spiderhog web-slinging,
     hogzilla fireball). A skin's `createAbility` returns one of these.
+  - `shadow.ts` — the shadow on whatever ground or platform is under him,
+    shrinking and fading with height. Skin frames carry **no baked-in
+    shadow**; draw new ones without it.
 - `src/items/` — standalone entities: `Flame`, `SpiderWebActor`, `Ground`,
   `SyncedPlatform`, `Accessory`. Self-fading visual entities (flames, webs)
   follow the `FlameActor` pattern: own your Matter bodies + Pixi objects, fade

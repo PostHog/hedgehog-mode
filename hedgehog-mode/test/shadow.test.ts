@@ -1,6 +1,6 @@
 import Matter from "matter-js";
 import { describe, expect, it } from "vitest";
-import { groundBelow } from "../src/actors/hedgehog/shadow";
+import { groundBelow, shadowColumns } from "../src/actors/hedgehog/shadow";
 import { COLLISIONS } from "../src/misc/collisions";
 
 // A body by its top-left corner, like a DOM rect.
@@ -44,5 +44,46 @@ describe("groundBelow", () => {
 
   it("finds nothing over a gap", () => {
     expect(groundBelow([shelf], 600, 300)).toBeUndefined();
+  });
+});
+
+describe("shadowColumns", () => {
+  const floor = box(0, 600, 1000, 100, {
+    collisionFilter: { category: COLLISIONS.GROUND },
+  });
+  const shelf = box(100, 500, 200, 20);
+  // Where each column sits: the line through its middle.
+  const surface = (c: { y: number; height: number }) => c.y + c.height / 2;
+
+  it("is a full, symmetric blob under a hog standing on one surface", () => {
+    const columns = shadowColumns([floor, shelf], 200, 500, 1);
+    expect(columns.map(surface)).toEqual(columns.map(() => 500));
+    expect(columns.map((c) => c.height)).toEqual(
+      columns.map((c) => c.height).reverse()
+    );
+    expect(Math.max(...columns.map((c) => c.height))).toBe(6);
+  });
+
+  it("splits over an edge, smaller and fainter on the one below", () => {
+    // Standing right on the shelf's end: left half on it, right half over the floor.
+    const columns = shadowColumns([floor, shelf], 300, 500, 1);
+    const onShelf = columns.filter((c) => surface(c) === 500);
+    const onFloor = columns.filter((c) => surface(c) === 600);
+    expect(onShelf.length + onFloor.length).toBe(columns.length);
+    expect(onShelf.every((c) => c.x < 0)).toBe(true);
+    expect(onFloor.every((c) => c.x >= 0)).toBe(true);
+    expect(onFloor.length).toBeGreaterThan(0);
+    expect(onFloor.length).toBeLessThan(onShelf.length);
+    expect(onFloor[0].alpha).toBeLessThan(onShelf[0].alpha);
+  });
+
+  it("scales with the hog: his pixels are its pixels", () => {
+    const columns = shadowColumns([floor, shelf], 200, 500, 2);
+    expect(columns.every((c) => c.width === 2 && c.x % 2 === 0)).toBe(true);
+  });
+
+  it("is nothing when there's nothing near enough below", () => {
+    expect(shadowColumns([shelf], 600, 100, 1)).toEqual([]);
+    expect(shadowColumns([floor], 600, 100, 1)).toEqual([]);
   });
 });

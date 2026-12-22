@@ -77,6 +77,22 @@ describe("shadowColumns", () => {
     expect(onFloor[0].alpha).toBeLessThan(onShelf[0].alpha);
   });
 
+  it("rounds off where it's cut by an edge, both sides of it", () => {
+    const columns = shadowColumns([floor, shelf], 300, 500, 1);
+    const onShelf = columns.filter((c) => surface(c) === 500);
+    const onFloor = columns.filter((c) => surface(c) === 600);
+    const tallest = (cs: typeof columns) =>
+      Math.max(...cs.map((c) => c.height));
+    // The columns either side of the edge are a tip, not the full height.
+    expect(onShelf.at(-1)!.height).toBe(2);
+    expect(onFloor[0].height).toBe(2);
+    expect(tallest(onShelf)).toBeGreaterThan(2);
+    expect(tallest(onFloor)).toBeGreaterThan(2);
+    // And they grow back to full height away from it, never stepping down.
+    const towardEdge = onShelf.slice(-6).map((c) => c.height);
+    expect(towardEdge).toEqual([...towardEdge].sort((a, b) => b - a));
+  });
+
   it("scales with the hog: his pixels are its pixels", () => {
     const columns = shadowColumns([floor, shelf], 200, 500, 2);
     expect(columns.every((c) => c.width === 2 && c.x % 2 === 0)).toBe(true);

@@ -16,6 +16,8 @@ const MAX_HEIGHT = 400;
 const SMALLEST = 0.3;
 // A standing hog sinks a px or two into what he's standing on.
 const SINK = 4;
+// Where an edge cuts it, how long the rounded end is, in his pixels.
+const TIP = 6;
 
 export type ShadowColumn = {
   /** From the hog's centre. */
@@ -57,7 +59,8 @@ export function groundBelow(
 /**
  * The shadow as columns one of the hog's pixels wide (so it's as blocky as he
  * is), each on whatever is under it. Half over an edge, he throws part of it
- * on the platform and the rest, smaller and fainter, on what's below.
+ * on the platform and the rest, smaller and fainter, on what's below, and
+ * each part ends in a rounded tip at the edge rather than a hard cut.
  */
 export function shadowColumns(
   bodies: Matter.Body[],
@@ -69,31 +72,54 @@ export function shadowColumns(
   const near = bodies.filter(
     (b) => b.bounds.max.x >= x - reach && b.bounds.min.x <= x + reach
   );
+  // The surface under each column, if it's near enough to be shadowed.
+  const grounds = Array.from({ length: 2 * RADIUS_X }, (_, k) => {
+    const ground = groundBelow(near, x + (k - RADIUS_X + 0.5) * pixel, feet);
+    return ground !== undefined && ground - feet < MAX_HEIGHT
+      ? Math.round(ground)
+      : undefined;
+  });
+  // Where each column's stretch of that surface starts and ends.
+  const starts: number[] = [];
+  const ends: number[] = [];
+  grounds.forEach((ground, k) => {
+    starts[k] = k > 0 && grounds[k - 1] === ground ? starts[k - 1] : k;
+  });
+  for (let k = grounds.length - 1; k >= 0; k--) {
+    ends[k] = grounds[k + 1] === grounds[k] ? ends[k + 1] : k;
+  }
+
   const columns: ShadowColumn[] = [];
-  for (let i = -RADIUS_X; i < RADIUS_X; i++) {
-    const ground = groundBelow(near, x + (i + 0.5) * pixel, feet);
-    const closeness =
-      ground === undefined ? 0 : 1 - Math.max(0, ground - feet) / MAX_HEIGHT;
-    if (closeness <= 0) {
-      continue;
+  grounds.forEach((ground, k) => {
+    if (ground === undefined) {
+      return;
     }
-    // Each column is a slice of the ellipse sized for its own surface.
+    const closeness = 1 - Math.max(0, ground - feet) / MAX_HEIGHT;
     const size = SMALLEST + (1 - SMALLEST) * closeness;
-    const across = (i + 0.5) / (RADIUS_X * size);
-    const rows = Math.round(
-      RADIUS_Y * size * Math.sqrt(Math.max(0, 1 - across * across))
+    // A slice of the ellipse sized for its own surface...
+    const across = (k - RADIUS_X + 0.5) / (RADIUS_X * size);
+    const height = RADIUS_Y * size * Math.sqrt(Math.max(0, 1 - across ** 2));
+    // ...rounded off near where an edge cuts it. Not at its own ends (the
+    // ends of the row of columns): those are the ellipse's tips already.
+    const fromCut = Math.min(
+      starts[k] > 0 ? k - starts[k] + 0.5 : Infinity,
+      ends[k] < grounds.length - 1 ? ends[k] - k + 0.5 : Infinity
     );
+    const tip = TIP * size;
+    const rounding =
+      fromCut >= tip ? 1 : Math.sqrt(1 - ((tip - fromCut) / tip) ** 2);
+    const rows = Math.round(height * rounding);
     if (rows === 0) {
-      continue;
+      return;
     }
     columns.push({
-      x: i * pixel,
-      y: Math.round(ground!) - rows * pixel,
+      x: (k - RADIUS_X) * pixel,
+      y: ground - rows * pixel,
       width: pixel,
       height: 2 * rows * pixel,
       alpha: Math.round(OPACITY * closeness * 100) / 100,
     });
-  }
+  });
   return columns;
 }
 

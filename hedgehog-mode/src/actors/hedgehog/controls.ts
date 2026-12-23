@@ -4,13 +4,19 @@ import { ControlKey, resolveControlKey } from "../../misc/keyboard";
 
 export class HedgehogActorControls {
   private teardown: () => void;
+  private heldKeys = new Set<ControlKey>();
 
   constructor(private actor: HedgehogActor) {
     this.teardown = this.setupKeyboardListeners();
   }
 
+  /** A key is down: the player is driving. */
+  get active(): boolean {
+    return this.heldKeys.size > 0;
+  }
+
   setupKeyboardListeners(): () => void {
-    const heldKeys = new Set<ControlKey>();
+    const heldKeys = this.heldKeys;
 
     const horizontalHandler = () => {
       const left = heldKeys.has("left");
@@ -43,7 +49,6 @@ export class HedgehogActorControls {
       }
 
       this.actor.setDirection(direction);
-      this.actor.ai.pause(5000);
     };
 
     // While web-slinging, up/down climb the web instead of jumping/ducking.
@@ -70,8 +75,6 @@ export class HedgehogActorControls {
         on: () => {
           // Temporarily disable platform collisions
           this.actor.collisionFilterOverride = NO_PLATFORM_COLLISION_FILTER;
-          // TODO: Do this some other way...
-          this.actor.ai.pause(5000);
 
           if (this.actor.rigidBody!.velocity.y < 0.1) {
             this.actor.setVelocity({
@@ -90,7 +93,6 @@ export class HedgehogActorControls {
         on: () => {
           clearTimeout(jumpCancelTimeout ?? undefined);
           this.actor.jump();
-          this.actor.ai.pause(5000);
           verticalHandler();
         },
         off: () => {
@@ -133,9 +135,23 @@ export class HedgehogActorControls {
       },
     };
 
+    // Every key hands him to the player: the AI drops its route, and only
+    // takes him back once every key has been up for a while. Then his walking
+    // is whatever the arrows say now, so a jump mid-stroll doesn't keep the
+    // AI's stroll going.
+    const press = (key: ControlKey, down: boolean): void => {
+      this.actor.ai.yieldToPlayer();
+      if (down) {
+        keyHandlers[key].on();
+      } else {
+        keyHandlers[key].off();
+      }
+      horizontalHandler();
+    };
+
     const releaseKey = (key: ControlKey): void => {
       if (heldKeys.delete(key)) {
-        keyHandlers[key].off();
+        press(key, false);
       }
     };
 
@@ -162,7 +178,7 @@ export class HedgehogActorControls {
 
       if (key && !heldKeys.has(key)) {
         heldKeys.add(key);
-        keyHandlers[key].on();
+        press(key, true);
       }
     };
 

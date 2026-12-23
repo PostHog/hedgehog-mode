@@ -14,7 +14,7 @@ import { Accessory } from "./items/Accessory";
 import type { GameClock } from "./misc/clock";
 import type { Navigator } from "./ai/navigator";
 import type { EventBus, GameEvent, GameEvents } from "./misc/events";
-import type { HogWars } from "./hogwars";
+import type { HogWars, WeaponKind } from "./hogwars";
 import type { HogWarsRules, HogWarsStopOptions } from "./hogwars/session";
 import type { Hundy } from "./hundy";
 import type { HogWarsDifficulty } from "./hogwars/difficulty";
@@ -128,6 +128,10 @@ export type HedgehogModeInterface = {
   events: EventBus<GameEvents>;
   /** The running Hog Wars session, if there is one. */
   hogwars?: HogWars;
+  /** Arm a hog outside Hog Wars: he picked a weapon up. */
+  giveWeapon(hog: HedgehogActor, kind: WeaponKind): Promise<void>;
+  /** Where the mouse last was, in page (= world) coordinates. */
+  mousePosition?: Matter.Vector;
   /** Loads Hog Wars on first use (it's a lazy chunk) and starts a session. */
   startHogWars: (rules?: HogWarsRules) => Promise<HogWars | undefined>;
   /** Ends it. Returns the bots it was asked to keep, if any. */

@@ -1,6 +1,7 @@
 import { range, sample, uniqueId } from "./utils";
 import { normalizeEventKey } from "./keyboard";
 import { HedgehogModeInterface } from "../types";
+import type { WeaponKind } from "../hogwars";
 import { getRandomAccessoryCombo, HedgehogActorColorOptions } from "../config";
 import { ShovedElement } from "../items/ShovedElement";
 
@@ -23,6 +24,19 @@ export class GlobalKeyboardListeners {
         color: sample(HedgehogActorColorOptions),
       });
 
+    // Works mid-fight too, where Hog Wars does the arming.
+    const arm = (kind: WeaponKind) => {
+      const player = this.game.getPlayableHedgehog();
+      if (!player || player.isDead) {
+        return;
+      }
+      if (this.game.hogwars) {
+        this.game.hogwars.equip(player, kind);
+      } else {
+        void this.game.giveWeapon(player, kind);
+      }
+    };
+
     const secretMap: {
       keys: string[];
       /** For the cheat event, when the keys don't spell it. */
@@ -43,6 +57,18 @@ export class GlobalKeyboardListeners {
         action: () => void this.game.toggleHogWars(),
       },
       {
+        keys: ["g", "u", "n"],
+        action: () => arm("gun"),
+      },
+      {
+        keys: ["b", "a", "z", "o", "o", "k", "a"],
+        action: () => arm("bazooka"),
+      },
+      {
+        keys: ["g", "r", "e", "n", "a", "d", "e"],
+        action: () => arm("grenade"),
+      },
+      {
         keys: ["h", "u", "n", "d", "y"],
         action: () => this.game.startHundy(),
       },
@@ -53,17 +79,6 @@ export class GlobalKeyboardListeners {
       {
         keys: ["h", "e", "d", "g", "e", "h", "o", "g"],
         action: () => spawnHedgehog(),
-      },
-      {
-        keys: ["f", "f", "f"],
-        action: () => {
-          const hedgehog = this.game.getPlayableHedgehog();
-
-          // In Hog Wars `f` is the trigger: holding it shouldn't set you alight.
-          if (!this.game.hogwars && hedgehog?.options.skin !== "hogzilla") {
-            hedgehog?.setOnFire();
-          }
-        },
       },
       {
         keys: ["f", "i", "r", "e"],

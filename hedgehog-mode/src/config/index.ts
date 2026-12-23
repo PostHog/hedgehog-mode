@@ -47,6 +47,10 @@ export const HedgehogActorColorOptions = [
 export type HedgehogActorColorOption =
   (typeof HedgehogActorColorOptions)[number];
 
+/** Collectibles: on for the player unless switched off, off for the rest. */
+export const collectiblesOn = (options: HedgehogActorOptions): boolean =>
+  options.collectibles_enabled ?? !!options.player;
+
 export type HedgehogActorAccessoryInfo = {
   group: "headwear" | "eyewear" | "other";
   /**
@@ -227,6 +231,11 @@ export type HedgehogActorOptions = {
   ai_enabled?: boolean;
   interactions_enabled?: boolean;
   controls_enabled?: boolean;
+  /**
+   * Collectibles: pizzas (eat one to grow, for a while) and weapons (grab one,
+   * fire it till it's empty) hover over the page. Read with `collectiblesOn`.
+   */
+  collectibles_enabled?: boolean;
   onClick?: () => void;
   friends?: Pick<
     HedgehogActorOptions,

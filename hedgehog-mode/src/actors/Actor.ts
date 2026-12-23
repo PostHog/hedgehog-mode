@@ -58,6 +58,9 @@ export class Actor implements GameElement {
 
   protected onClick(): void {}
 
+  /** Let go of after a drag (not a click: that's onClick). */
+  protected onDragEnd(): void {}
+
   protected loadSprite(animation: AvailableAnimations): void {
     this.currentAnimation = animation;
     this.loadSpriteFrames(
@@ -178,10 +181,17 @@ export class Actor implements GameElement {
   }
 
   public setScale(scale: number): void {
-    this.sprite!.scale.set(scale, scale);
+    // Keep the way he faces (the sign of x) and how he's moving: the body is
+    // rebuilt from scratch.
+    const sprite = this.sprite!;
+    const velocity = this.rigidBody && { ...this.rigidBody.velocity };
+    sprite.scale.set(sprite.scale.x < 0 ? -scale : scale, scale);
     // We need to reload the body whenever the scale changes
     // Ideally we would just fix this
     this.loadRigidBody(true);
+    if (velocity) {
+      Matter.Body.setVelocity(this.rigidBody!, velocity);
+    }
   }
 
   protected setupSpriteEvents(): void {}
@@ -245,10 +255,14 @@ export class Actor implements GameElement {
       if (!this.isDragging) {
         this.onClick();
       }
+      const dragged = this.isDragging;
 
       this.isDragging = false;
       if (ropeConstraint) {
         Matter.World.remove(this.game.engine.world, ropeConstraint);
+      }
+      if (dragged) {
+        this.onDragEnd();
       }
 
       window.removeEventListener("pointermove", onMove);

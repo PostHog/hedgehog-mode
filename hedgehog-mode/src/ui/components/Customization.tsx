@@ -16,6 +16,7 @@ import {
   HedgehogActorFlagOptions,
   HedgehogActorFlags,
   HedgehogActorSkinOptions,
+  collectiblesOn,
   searchFlags,
   toAccessory,
   wornAccessories,
@@ -241,6 +242,18 @@ function HedgehogOptions({ config, setConfig }: HedgehogOptionsProps) {
         title="If enabled you can use the WASD or arrow key + space to move around and jump."
       >
         Keyboard controls (WASD / arrow keys)
+      </Switch>
+      <Switch
+        checked={collectiblesOn(config)}
+        onChange={(val) =>
+          setConfig({
+            ...config,
+            collectibles_enabled: val,
+          })
+        }
+        title="Pizzas and weapons hover over the page. Eat a pizza to grow for a while (a whole one: 20% bigger). Grab a weapon and click (or press F) to fire it at the mouse till it's empty."
+      >
+        Collectibles (pizza and weapons)
       </Switch>
     </div>
   );

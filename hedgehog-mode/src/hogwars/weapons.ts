@@ -3,8 +3,8 @@ import type { HedgehogActor, HeldItem } from "../actors/Hedgehog";
 import type { UpdateTicker } from "../types";
 import type { AvailableSpriteFrames } from "../sprites/sprites";
 import { BODY_Y_OFFSETS } from "../sprites/body-offsets";
-import { ballisticVelocity, gaussian, Vec } from "./aim";
-import type { HogWars } from "./session";
+import { flightPath, gaussian, lobVelocity, Vec } from "./aim";
+import type { Armory } from "./armory";
 
 export type WeaponKind = "gun" | "bazooka" | "grenade";
 
@@ -74,6 +74,7 @@ export const WEAPONS: Record<WeaponKind, WeaponDefinition> = {
   },
   grenade: {
     projectile: "grenade",
+    // At least: see MAX_LOB_SPEED.
     speed: 15,
     damage: 55,
     splashRadius: 110,
@@ -94,6 +95,9 @@ export const WEAPONS: Record<WeaponKind, WeaponDefinition> = {
 const FRAME = 80;
 // Lobs with nothing to aim at go out at this angle above the horizontal.
 const DEFAULT_LOB_ANGLE = 0.6;
+// Aimed further than its usual speed goes, a grenade's thrown harder, up to
+// this: ~1150px straight up, so the top of most screens from the floor.
+const MAX_LOB_SPEED = 36;
 
 /**
  * A weapon in a hog's paws. The `-held` art already includes the paw gripping
@@ -114,7 +118,7 @@ export class Weapon implements HeldItem {
   private destroyed = false;
 
   constructor(
-    private session: HogWars,
+    private session: Armory,
     private hog: HedgehogActor,
     readonly kind: WeaponKind
   ) {
@@ -158,26 +162,15 @@ export class Weapon implements HeldItem {
       return;
     }
     this.lastFiredAt = this.session.game.clock.now;
-    const { projectile, speed, spread, recoil } = this.definition;
-    const muzzle = this.muzzle();
-    const facing = this.facing;
-
-    let velocity: Vec;
-    if (projectile === "grenade") {
-      velocity = this.aim
-        ? ballisticVelocity(muzzle, this.aim, speed, this.session.gravity)
-        : {
-            x: facing * speed * Math.cos(DEFAULT_LOB_ANGLE),
-            y: -speed * Math.sin(DEFAULT_LOB_ANGLE),
-          };
-    } else {
-      const angle = this.aim
-        ? Math.atan2(this.aim.y - muzzle.y, this.aim.x - muzzle.x)
-        : facing > 0
-          ? 0
-          : Math.PI;
-      velocity = { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed };
+    if (this.aim) {
+      // Turn to it first, and re-pin the weapon, so the shot leaves the front.
+      const x = this.hog.rigidBody!.position.x;
+      this.hog.setDirection(this.aim.x < x ? "left" : "right");
+      this.update({ deltaMS: 0, deltaTime: 0 });
     }
+    const { spread, recoil } = this.definition;
+    const muzzle = this.muzzle();
+    let velocity = this.launch(muzzle);
     const jitter = gaussian(spread);
     velocity = {
       x: velocity.x * Math.cos(jitter) - velocity.y * Math.sin(jitter),
@@ -195,9 +188,44 @@ export class Weapon implements HeldItem {
     }
     this.ammo--;
     if (this.ammo <= 0) {
-      this.session.equip(this.hog, this.session.defaultWeaponOf(this.hog));
+      this.session.outOfAmmo(this.hog);
     }
     this.session.changed();
+  }
+
+  /** How a shot leaves `muzzle`, before spread: at the aim, or straight ahead. */
+  private launch(muzzle: Vec): Vec {
+    const { projectile, speed } = this.definition;
+    if (projectile === "grenade") {
+      return this.aim
+        ? lobVelocity(
+            muzzle,
+            this.aim,
+            speed,
+            MAX_LOB_SPEED,
+            this.session.gravity
+          )
+        : {
+            x: this.facing * speed * Math.cos(DEFAULT_LOB_ANGLE),
+            y: -speed * Math.sin(DEFAULT_LOB_ANGLE),
+          };
+    }
+    const angle = this.aim
+      ? Math.atan2(this.aim.y - muzzle.y, this.aim.x - muzzle.x)
+      : this.facing > 0
+        ? 0
+        : Math.PI;
+    return { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed };
+  }
+
+  /** Where a throw would go now, for `steps` or till its `landing`: the lob. */
+  flightPath(
+    landing: (from: Vec, to: Vec) => number | null,
+    steps: number
+  ): Vec[] {
+    const muzzle = this.muzzle();
+    const velocity = this.launch(muzzle);
+    return flightPath(muzzle, velocity, this.session.gravity, landing, steps);
   }
 
   /** Where shots leave, in world space. */

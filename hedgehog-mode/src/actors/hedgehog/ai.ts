@@ -7,6 +7,9 @@ import type { HedgehogActor } from "../Hedgehog";
 const VISIT_MS = 20000;
 // Tries at picking somewhere reachable before settling for a plain walk.
 const VISIT_TRIES = 8;
+// How long the player has to leave him alone (no keys held, not dragging)
+// before the AI takes him back.
+export const PLAYER_IDLE_MS = 5000;
 
 export class HedgehogActorAI {
   /** Walks him along planned routes. Hog Wars brains drive it too. */
@@ -111,6 +114,19 @@ export class HedgehogActorAI {
     }
   }
 
+  /**
+   * The player has him (a key, a drag, a web): drop the route and whatever
+   * else the AI had going, and stay out of it until he's been left alone a while.
+   */
+  yieldToPlayer(): void {
+    this.stopVisiting();
+    // The AI's stroll stops too. Keys held are the player's own walking.
+    if (!this.actor.controls.active) {
+      this.actor.walkSpeed = 0;
+    }
+    this.pause(PLAYER_IDLE_MS);
+  }
+
   pause(time: number): void {
     this.cancelNextAction?.();
     this.cancelNextAction = this.actor.clock.after(time, () => {
@@ -120,6 +136,16 @@ export class HedgehogActorAI {
 
   run(action?: string): void {
     if (!this.enabled) {
+      return;
+    }
+    // Still driving (a key held down, mid-drag, mid-swing): wait for them to
+    // let go.
+    if (
+      this.actor.controls.active ||
+      this.actor.isDragging ||
+      this.actor.isWebSlinging
+    ) {
+      this.pause(PLAYER_IDLE_MS);
       return;
     }
 

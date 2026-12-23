@@ -2,7 +2,13 @@ import { range, sample, uniqueId } from "./utils";
 import { normalizeEventKey } from "./keyboard";
 import { HedgehogModeInterface } from "../types";
 import type { WeaponKind } from "../hogwars";
-import { getRandomAccessoryCombo, HedgehogActorColorOptions } from "../config";
+import {
+  getAccessoryInfo,
+  getRandomAccessoryCombo,
+  HedgehogActorColorOptions,
+  toAccessory,
+  wornAccessories,
+} from "../config";
 import { ShovedElement } from "../items/ShovedElement";
 
 export class GlobalKeyboardListeners {
@@ -123,6 +129,27 @@ export class GlobalKeyboardListeners {
           const hedgehog = this.game.getPlayableHedgehog();
           hedgehog?.updateOptions({ skin: "pig" });
           hedgehog?.interface.oink();
+        },
+      },
+      {
+        keys: ["l", "i", "f", "t", "o", "f", "f"],
+        action: () => {
+          const hedgehog = this.game.getPlayableHedgehog();
+          if (!hedgehog) {
+            return;
+          }
+          // Swap whatever hat it had for the helmet; keep eyewear and the rest.
+          hedgehog.updateOptions({
+            accessories: [
+              ...wornAccessories(hedgehog.options.accessories)
+                .filter(({ id }) => getAccessoryInfo(id).group !== "headwear")
+                .map(toAccessory),
+              "space-helmet",
+            ],
+          });
+          hedgehog.interface.triggerMessages([
+            { words: ["houston, we have a hog"] },
+          ]);
         },
       },
       {

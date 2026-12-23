@@ -47,24 +47,9 @@ export const HedgehogActorColorOptions = [
 export type HedgehogActorColorOption =
   (typeof HedgehogActorColorOptions)[number];
 
-/** What a hog can carry about (and fire with `f`) outside Hog Wars too. */
-export const HedgehogActorWeaponOptions = [
-  "gun",
-  "bazooka",
-  "grenade",
-] as const;
-
-export type HedgehogActorWeaponOption =
-  (typeof HedgehogActorWeaponOptions)[number];
-
-/** `weapon` as stored, or null: it's restored from unvalidated storage. */
-export const pizzaModeOn = (options: HedgehogActorOptions): boolean =>
+/** Collectibles: on for the player unless switched off, off for the rest. */
+export const collectiblesOn = (options: HedgehogActorOptions): boolean =>
   options.collectibles_enabled ?? !!options.player;
-
-export const heldWeapon = (weapon: unknown): HedgehogActorWeaponOption | null =>
-  HedgehogActorWeaponOptions.includes(weapon as HedgehogActorWeaponOption)
-    ? (weapon as HedgehogActorWeaponOption)
-    : null;
 
 export type HedgehogActorAccessoryInfo = {
   group: "headwear" | "eyewear" | "other";
@@ -243,19 +228,17 @@ export type HedgehogActorOptions = {
   color?: HedgehogActorColorOption | null;
   /** Read with `wornAccessories`, write with `toAccessory`. */
   accessories?: HedgehogActorAccessory[];
-  /** Held all the time, Hog Wars or not. Read with `heldWeapon`. */
-  weapon?: HedgehogActorWeaponOption | null;
   ai_enabled?: boolean;
   interactions_enabled?: boolean;
   controls_enabled?: boolean;
   /**
-   * Pizza mode: pizzas hover over the page, and eating them grows you (for a
-   * while). On for the player unless switched off. Read with `pizzaModeOn`.
+   * Collectibles: pizzas (eat one to grow, for a while) and weapons (grab one,
+   * fire it till it's empty) hover over the page. Read with `collectiblesOn`.
    */
   collectibles_enabled?: boolean;
   onClick?: () => void;
   friends?: Pick<
     HedgehogActorOptions,
-    "id" | "accessories" | "color" | "skin" | "flag" | "weapon"
+    "id" | "accessories" | "color" | "skin" | "flag"
   >[];
 };

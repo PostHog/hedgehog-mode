@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { heldWeapon, pizzaModeOn } from "../src/config";
-import { scaleAfterPizza, shrunkScale } from "../src/items/Pizza";
+import { collectiblesOn } from "../src/config";
+import { scaleAfterPizza, shrunkScale } from "../src/items/Collectibles";
 
 describe("pizza mode", () => {
   it("grows you by 20% a whole pizza, by its share for what's left", () => {
@@ -16,15 +16,6 @@ describe("pizza mode", () => {
   });
 });
 
-describe("heldWeapon", () => {
-  it("keeps real weapons and drops anything else a saved config carries", () => {
-    expect(heldWeapon("bazooka")).toBe("bazooka");
-    expect(heldWeapon("lightsaber")).toBeNull();
-    expect(heldWeapon(null)).toBeNull();
-    expect(heldWeapon(undefined)).toBeNull();
-  });
-});
-
 describe("pizza wearing off", () => {
   it("shrinks 1% of your normal size a second, and stops there", () => {
     expect(shrunkScale(1.2, 1, 1000)).toBeCloseTo(1.19);
@@ -34,14 +25,18 @@ describe("pizza wearing off", () => {
   });
 });
 
-describe("pizzaModeOn", () => {
+describe("collectiblesOn", () => {
   it("is on for the player unless switched off, off for everyone else", () => {
-    expect(pizzaModeOn({ id: "player", player: true })).toBe(true);
+    expect(collectiblesOn({ id: "player", player: true })).toBe(true);
     expect(
-      pizzaModeOn({ id: "player", player: true, collectibles_enabled: false })
+      collectiblesOn({
+        id: "player",
+        player: true,
+        collectibles_enabled: false,
+      })
     ).toBe(false);
-    expect(pizzaModeOn({ id: "friend" })).toBe(false);
-    expect(pizzaModeOn({ id: "friend", collectibles_enabled: true })).toBe(
+    expect(collectiblesOn({ id: "friend" })).toBe(false);
+    expect(collectiblesOn({ id: "friend", collectibles_enabled: true })).toBe(
       true
     );
   });

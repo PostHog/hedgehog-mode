@@ -115,11 +115,15 @@ export class HedgehogActorAI {
   }
 
   /**
-   * The player has him (a key, a drag): drop the route and whatever else the
-   * AI had going, and stay out of it until he's been left alone a while.
+   * The player has him (a key, a drag, a web): drop the route and whatever
+   * else the AI had going, and stay out of it until he's been left alone a while.
    */
   yieldToPlayer(): void {
     this.stopVisiting();
+    // The AI's stroll stops too. Keys held are the player's own walking.
+    if (!this.actor.controls.active) {
+      this.actor.walkSpeed = 0;
+    }
     this.pause(PLAYER_IDLE_MS);
   }
 
@@ -134,8 +138,13 @@ export class HedgehogActorAI {
     if (!this.enabled) {
       return;
     }
-    // Still driving (a key held down, or mid-drag): wait for them to let go.
-    if (this.actor.controls.active || this.actor.isDragging) {
+    // Still driving (a key held down, mid-drag, mid-swing): wait for them to
+    // let go.
+    if (
+      this.actor.controls.active ||
+      this.actor.isDragging ||
+      this.actor.isWebSlinging
+    ) {
       this.pause(PLAYER_IDLE_MS);
       return;
     }

@@ -1,6 +1,7 @@
 import { Sprite } from "pixi.js";
 import type { HedgehogActor } from "../actors/Hedgehog";
-import { pizzaModeOn } from "../config";
+import { collectiblesOn } from "../config";
+import type { WeaponKind } from "../hogwars";
 import { popText } from "../misc/popText";
 import { sample } from "../misc/utils";
 import type { AvailableSpriteFrames } from "../sprites/sprites";
@@ -11,12 +12,20 @@ import type {
 } from "../types";
 import { solidPlatforms, SyncedPlatform } from "./SyncedPlatform";
 
+type CollectibleKind = "pizza" | WeaponKind;
+
+const MAX_ON_SCREEN = 3;
+const SPAWN_EVERY_MS = 5000;
+// Of what spawns, this share are weapons (never more than one about at once).
+const WEAPON_CHANCE = 0.3;
+const WEAPON_KINDS: WeaponKind[] = ["gun", "gun", "bazooka", "grenade"];
+// A weapon waits this long to be picked up, blinking for the last bit.
+const WEAPON_LIFETIME_MS = 20000;
+const BLINK_MS = 3000;
 // pizza/tile000 is the whole pie, tile007 the last slice.
 const SLICES = 8;
 // Whole to gone: somebody eats a slice every eighth of this.
-const LIFETIME_MS = 24000;
-const MAX_PIZZAS = 3;
-const SPAWN_EVERY_MS = 5000;
+const PIZZA_LIFETIME_MS = 24000;
 // A whole pizza grows you this much; what's left of one, its share of it.
 const GROWTH = 0.2;
 const MAX_SCALE = 2.5;
@@ -25,10 +34,18 @@ const MAX_SCALE = 2.5;
 const SHRINK_PER_SECOND = 0.01;
 // ...a step at a time: resizing rebuilds the body.
 const SHRINK_STEP_MS = 1000;
-// Half the size of the box a hog has to touch to eat it.
+// Half the size of the box a hog has to touch to take it.
 const REACH = 14;
 // How high it hovers over its platform.
 const HOVER = 16;
+// Each art's visual centre in its 80px frame, so it sits where it looks.
+// (The weapons' are WEAPONS[kind].pickupCenter, in the lazy Hog Wars chunk.)
+const CENTERS: Record<CollectibleKind, { x: number; y: number }> = {
+  pizza: { x: 36.5, y: 41 },
+  gun: { x: 43, y: 53 },
+  bazooka: { x: 45, y: 58 },
+  grenade: { x: 27, y: 37 },
+};
 
 /** A hog's scale after eating a pizza with `slicesLeft` of its 8 slices. */
 export function scaleAfterPizza(scale: number, slicesLeft: number): number {
@@ -43,14 +60,15 @@ export function shrunkScale(scale: number, base: number, ms: number): number {
 }
 
 /**
- * Pizza mode: up to three pizzas hover over the page's platforms, a slice
- * vanishing every few seconds, and any hog in pizza mode (`pizzaModeOn`) that
- * gets to one eats what's left and grows by its share, then slowly shrinks
- * back. Sits out Hog Wars.
+ * Collectibles: up to three things hover over the page's platforms for hogs
+ * with `collectiblesOn`. Pizzas lose a slice every few seconds, and whoever
+ * gets there eats what's left and grows by its share, then slowly shrinks
+ * back. Weapons are the player's to grab: fire them till they're empty.
+ * Sits out Hog Wars.
  */
-export class PizzaMode implements GameElement {
+export class Collectibles implements GameElement {
   isInteractive = false;
-  readonly pizzas = new Set<Pizza>();
+  readonly items = new Set<Collectible>();
   // Full, so the first one turns up as soon as you switch it on.
   private sinceSpawn = SPAWN_EVERY_MS;
   // Hogs still bigger from pizza, and the size they shrink back to.
@@ -59,12 +77,12 @@ export class PizzaMode implements GameElement {
 
   constructor(readonly game: HedgehogModeInterface) {}
 
-  /** Who eats: hogs in pizza mode, up and about. */
-  eaters(): HedgehogActor[] {
+  /** Who can take one: hogs with collectibles on, up and about. */
+  takers(): HedgehogActor[] {
     return this.game
       .getAllHedgehogs()
       .filter(
-        (hog) => pizzaModeOn(hog.options) && !hog.isDead && hog.rigidBody
+        (hog) => collectiblesOn(hog.options) && !hog.isDead && hog.rigidBody
       );
   }
 
@@ -72,13 +90,13 @@ export class PizzaMode implements GameElement {
     this.shrink(ticker.deltaMS);
     const on =
       !this.game.hogwars &&
-      this.game.getAllHedgehogs().some((hog) => pizzaModeOn(hog.options));
+      this.game.getAllHedgehogs().some((hog) => collectiblesOn(hog.options));
     if (!on) {
-      [...this.pizzas].forEach((pizza) => this.game.removeElement(pizza));
+      [...this.items].forEach((item) => this.game.removeElement(item));
       this.sinceSpawn = SPAWN_EVERY_MS;
       return;
     }
-    if (this.pizzas.size >= MAX_PIZZAS) {
+    if (this.items.size >= MAX_ON_SCREEN) {
       this.sinceSpawn = 0;
       return;
     }
@@ -89,7 +107,7 @@ export class PizzaMode implements GameElement {
     }
   }
 
-  /** Pizza wears off, pizza mode or not. */
+  /** Pizza wears off, collectibles on or not. */
   private shrink(deltaMS: number): void {
     this.sinceShrink += deltaMS;
     if (this.sinceShrink < SHRINK_STEP_MS) {
@@ -117,7 +135,8 @@ export class PizzaMode implements GameElement {
   }
 
   private spawn(): void {
-    const taken = new Set([...this.pizzas].map((pizza) => pizza.platform));
+    const items = [...this.items];
+    const taken = new Set(items.map((item) => item.platform));
     const platform = sample(
       solidPlatforms(this.game.elements).filter((platform) => {
         const { min, max } = platform.rigidBody.bounds;
@@ -129,60 +148,79 @@ export class PizzaMode implements GameElement {
         );
       })
     );
+    const weaponAbout = items.some((item) => item.kind !== "pizza");
+    const kind: CollectibleKind =
+      !weaponAbout && Math.random() < WEAPON_CHANCE
+        ? sample(WEAPON_KINDS)!
+        : "pizza";
     // No free platform: the floor will do.
     const width = platform
       ? platform.rigidBody.bounds.max.x - platform.rigidBody.bounds.min.x
       : window.innerWidth;
-    const pizza = new Pizza(
+    const item = new Collectible(
       this,
+      kind,
       platform,
       width * (0.1 + Math.random() * 0.8)
     );
-    this.pizzas.add(pizza);
-    this.game.elements.push(pizza);
+    this.items.add(item);
+    this.game.elements.push(item);
   }
 }
 
-class Pizza implements GameElement {
+class Collectible implements GameElement {
   isInteractive = false;
   private view: Sprite;
   private age = 0;
   private slicesGone = 0;
 
   constructor(
-    private mode: PizzaMode,
+    private collectibles: Collectibles,
+    readonly kind: CollectibleKind,
     // On a platform, `offset` px from its left edge; on the floor, at x = `offset`.
     readonly platform: SyncedPlatform | undefined,
     private offset: number
   ) {
     this.view = new Sprite(this.frame());
-    // The art's visual centre in its 80px frame.
-    this.view.anchor.set(36.5 / 80, 41 / 80);
-    this.view.scale.set(0.45);
+    const center = CENTERS[kind];
+    this.view.anchor.set(center.x / 80, center.y / 80);
+    this.view.scale.set(kind === "pizza" ? 0.45 : 0.9);
     this.sync();
-    mode.game.app.stage.addChild(this.view);
+    collectibles.game.app.stage.addChild(this.view);
   }
 
   update(ticker: UpdateTicker): void {
-    const game = this.mode.game;
+    const game = this.collectibles.game;
     this.age += ticker.deltaMS;
-    const slicesGone = Math.floor(this.age / (LIFETIME_MS / SLICES));
     const platformGone =
       this.platform &&
       (this.platform.rigidBody.isSensor ||
         !game.elements.includes(this.platform));
-    if (slicesGone >= SLICES || platformGone) {
+    const lifetime =
+      this.kind === "pizza" ? PIZZA_LIFETIME_MS : WEAPON_LIFETIME_MS;
+    if (this.age >= lifetime || platformGone) {
       game.removeElement(this);
       return;
     }
-    if (slicesGone !== this.slicesGone) {
-      this.slicesGone = slicesGone;
-      this.view.texture = this.frame();
+    if (this.kind === "pizza") {
+      const slicesGone = Math.floor(this.age / (lifetime / SLICES));
+      if (slicesGone !== this.slicesGone) {
+        this.slicesGone = slicesGone;
+        this.view.texture = this.frame();
+      }
+    } else {
+      const blinking =
+        lifetime - this.age < BLINK_MS && Math.floor(this.age / 150) % 2;
+      this.view.alpha = blinking ? 0.3 : 1;
     }
     this.sync();
 
     const { x, y } = this.view.position;
-    for (const hog of this.mode.eaters()) {
+    for (const hog of this.collectibles.takers()) {
+      // Only the player can fire: a weapon's no use to anyone else.
+      if (this.kind !== "pizza" && !hog.options.player) {
+        continue;
+      }
       const { min, max } = hog.rigidBody!.bounds;
       if (
         x + REACH > min.x &&
@@ -190,29 +228,39 @@ class Pizza implements GameElement {
         y + REACH > min.y &&
         y - REACH < max.y
       ) {
-        this.eat(hog);
+        this.take(hog);
         return;
       }
     }
   }
 
-  private eat(hog: HedgehogActor): void {
-    const slicesLeft = SLICES - this.slicesGone;
-    const scale = Math.abs(hog.sprite!.scale.y);
-    if (!this.mode.grown.has(hog)) {
-      this.mode.grown.set(hog, scale);
+  private take(hog: HedgehogActor): void {
+    const game = this.collectibles.game;
+    if (this.kind === "pizza") {
+      const slicesLeft = SLICES - this.slicesGone;
+      const scale = Math.abs(hog.sprite!.scale.y);
+      if (!this.collectibles.grown.has(hog)) {
+        this.collectibles.grown.set(hog, scale);
+      }
+      // Growing on pizza isn't the same as turning giant: no stomping the page.
+      hog.setScale(scaleAfterPizza(scale, slicesLeft), hog.isGiant);
+      const percent = Math.round((GROWTH * 100 * slicesLeft) / SLICES);
+      popText(game, this.view.position, `+${percent}%`, 0xf9bd2b);
+    } else {
+      void game.giveWeapon(hog, this.kind);
+      popText(game, this.view.position, `+${this.kind}`, 0xf9bd2b);
     }
-    // Growing on pizza isn't the same as turning giant: no stomping the page.
-    hog.setScale(scaleAfterPizza(scale, slicesLeft), hog.isGiant);
-    const percent = Math.round((GROWTH * 100 * slicesLeft) / SLICES);
-    popText(this.mode.game, this.view.position, `+${percent}%`, 0xf9bd2b);
-    this.mode.game.events.emit("pickup", { hog, kind: "pizza" });
-    this.mode.game.removeElement(this);
+    game.events.emit("pickup", { hog, kind: this.kind });
+    game.removeElement(this);
   }
 
   private frame() {
-    return this.mode.game.spritesManager.getSpriteFrames(
-      `pizza/tile00${this.slicesGone}.png` as AvailableSpriteFrames
+    const name =
+      this.kind === "pizza"
+        ? `pizza/tile00${this.slicesGone}.png`
+        : `weapons/${this.kind}.png`;
+    return this.collectibles.game.spritesManager.getSpriteFrames(
+      name as AvailableSpriteFrames
     );
   }
 
@@ -229,7 +277,7 @@ class Pizza implements GameElement {
   }
 
   beforeUnload(): void {
-    this.mode.pizzas.delete(this);
+    this.collectibles.items.delete(this);
     this.view.destroy();
   }
 }

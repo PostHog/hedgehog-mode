@@ -1,24 +1,28 @@
+import { Graphics } from "pixi.js";
 import { Actor } from "../actors/Actor";
 import { HEDGEHOG_MAX_HEALTH, HedgehogActor } from "../actors/Hedgehog";
-import { heldWeapon } from "../config";
+import { popText } from "../misc/popText";
 import type { GameElement, HedgehogModeInterface } from "../types";
 import type { Vec } from "./aim";
 import { Armory } from "./armory";
-import type { Weapon, WeaponKind } from "./weapons";
+import { Weapon, WEAPONS, WeaponKind } from "./weapons";
 
 // Somebody a free-play shot knocks out drops back in after this long.
 const RESPAWN_MS = 1500;
+// A picked-up gun's magazine (Hog Wars' never runs dry; this one does).
+const GUN_AMMO = 30;
+// Ammo up to this many shots shows as pips, more as a bar.
+const MAX_PIPS = 10;
 // Clicks on these are the page's, not shots.
 const PAGE_CONTROLS =
   "a, button, input, textarea, select, label, summary, [contenteditable], [role=button], [role=link]";
 
 /**
- * Weapons outside Hog Wars. Hogs whose options carry a `weapon` hold it all
- * the time, it never runs dry, and a click or `f` fires the player's at the
- * mouse. Shots
- * hit every hog on screen, and anyone they knock out comes back: it's your
- * hog and your saved friends out there. Stops itself once nobody's armed, or
- * Hog Wars starts (that arms everyone its own way).
+ * Weapons outside Hog Wars: the ones hogs pick up as collectibles. Each comes
+ * with limited ammo, shown over his head, and a click or `f` fires the
+ * player's at the mouse until it's empty. Shots hit every hog on screen, and
+ * anyone they knock out comes back: it's your hog and your saved friends out
+ * there. Ends itself once nobody's armed, or Hog Wars starts.
  */
 export class FreePlay extends Armory implements GameElement {
   isInteractive = false;
@@ -26,6 +30,7 @@ export class FreePlay extends Armory implements GameElement {
   // The knock-out handlers we gave out, to take back when we stop.
   private revivers = new Map<HedgehogActor, () => void>();
   private listening = new AbortController();
+  private overlay = new Graphics();
 
   constructor(
     game: HedgehogModeInterface,
@@ -34,7 +39,6 @@ export class FreePlay extends Armory implements GameElement {
     super(game);
     game.elements.push(this);
     this.listenToClicks();
-    this.update();
   }
 
   /**
@@ -94,14 +98,17 @@ export class FreePlay extends Armory implements GameElement {
       .filter((hog) => !hog.isDead && hog.rigidBody);
   }
 
-  defaultWeaponOf(hog: HedgehogActor): WeaponKind {
-    return heldWeapon(hog.options.weapon) ?? "gun";
-  }
-
   equip(hog: HedgehogActor, kind: WeaponKind): Weapon {
     const weapon = super.equip(hog, kind);
-    weapon.ammo = Infinity;
+    weapon.ammo = fullAmmo(kind);
     return weapon;
+  }
+
+  /** Empty: he's unarmed again, until he finds another. */
+  outOfAmmo(hog: HedgehogActor): void {
+    this.disarm(hog);
+    const { min, max } = hog.rigidBody!.bounds;
+    popText(this.game, { x: (min.x + max.x) / 2, y: min.y }, "empty", 0xcccccc);
   }
 
   hit(victim: HedgehogActor, damage: number, source: HedgehogActor, push: Vec) {
@@ -117,7 +124,6 @@ export class FreePlay extends Armory implements GameElement {
     super.hit(victim, damage, source, push);
   }
 
-  /** Arm whoever's asking, disarm whoever stopped asking (or left). */
   update(): void {
     if (this.stopped) {
       return;
@@ -127,28 +133,51 @@ export class FreePlay extends Armory implements GameElement {
       return;
     }
     const hogs = new Set(this.game.getAllHedgehogs());
-    for (const [hog, weapon] of this.weapons) {
-      const kind = hogs.has(hog) ? heldWeapon(hog.options.weapon) : null;
-      if (kind !== weapon.kind) {
+    for (const hog of this.weapons.keys()) {
+      if (!hogs.has(hog)) {
         this.disarm(hog);
-      }
-    }
-    for (const hog of hogs) {
-      const kind = heldWeapon(hog.options.weapon);
-      if (kind && !this.weapons.has(hog) && hog.rigidBody) {
-        this.equip(hog, kind);
       }
     }
     if (this.weapons.size === 0) {
       this.stop();
       return;
     }
-    // The player's points at the mouse (and `f` turns him to it).
+    // The player's points at the mouse (and firing turns him to it).
     const player = this.game.getPlayableHedgehog();
     const weapon = player && this.weapons.get(player);
     if (weapon) {
       const mouse = this.game.mousePosition;
       weapon.aim = mouse ? { x: mouse.x, y: mouse.y } : null;
+    }
+    this.drawAmmo();
+  }
+
+  /** What's left in each weapon, over its holder's head: pips, or a bar. */
+  private drawAmmo(): void {
+    const g = this.overlay;
+    const stage = this.game.app.stage;
+    if (stage.children[stage.children.length - 1] !== g) {
+      stage.addChild(g);
+    }
+    g.clear();
+    for (const [hog, weapon] of this.weapons) {
+      if (hog.isDead || !hog.sprite?.visible || !hog.rigidBody) {
+        continue;
+      }
+      const { min, max } = hog.rigidBody.bounds;
+      const full = fullAmmo(weapon.kind);
+      const width = full <= MAX_PIPS ? full * 4 - 1 : 24;
+      const x = Math.round((min.x + max.x) / 2 - width / 2);
+      // Above the art, not the hitbox: a big hog's art reaches higher.
+      const y = Math.round(min.y - 12 * Math.abs(hog.sprite.scale.y));
+      g.rect(x - 1, y - 1, width + 2, 5).fill({ color: 0x000000, alpha: 0.6 });
+      if (full <= MAX_PIPS) {
+        for (let i = 0; i < weapon.ammo; i++) {
+          g.rect(x + i * 4, y, 3, 3).fill(0xf9bd2b);
+        }
+      } else {
+        g.rect(x, y, Math.ceil((width * weapon.ammo) / full), 3).fill(0xf9bd2b);
+      }
     }
   }
 
@@ -158,6 +187,7 @@ export class FreePlay extends Armory implements GameElement {
     }
     this.stopped = true;
     this.listening.abort();
+    this.overlay.destroy();
     [...this.weapons.keys()].forEach((hog) => this.disarm(hog));
     [...this.projectiles].forEach((p) => this.game.removeElement(p));
     for (const [hog, revive] of this.revivers) {
@@ -178,4 +208,10 @@ export class FreePlay extends Armory implements GameElement {
       hog.heldItem = undefined;
     }
   }
+}
+
+/** A picked-up weapon's ammo: Hog Wars' amount, but the gun runs out too. */
+function fullAmmo(kind: WeaponKind): number {
+  const { ammo } = WEAPONS[kind];
+  return Number.isFinite(ammo) ? ammo : GUN_AMMO;
 }

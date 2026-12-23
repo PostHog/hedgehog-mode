@@ -4,10 +4,9 @@ import type { UpdateTicker } from "../types";
 import type { AvailableSpriteFrames } from "../sprites/sprites";
 import { BODY_Y_OFFSETS } from "../sprites/body-offsets";
 import { ballisticVelocity, gaussian, Vec } from "./aim";
-import type { HedgehogActorWeaponOption } from "../config";
 import type { Armory } from "./armory";
 
-export type WeaponKind = HedgehogActorWeaponOption;
+export type WeaponKind = "gun" | "bazooka" | "grenade";
 
 export type WeaponDefinition = {
   /** Bullets and rockets fly straight; a grenade is a bouncing body on a fuse. */
@@ -202,7 +201,7 @@ export class Weapon implements HeldItem {
     }
     this.ammo--;
     if (this.ammo <= 0) {
-      this.session.equip(this.hog, this.session.defaultWeaponOf(this.hog));
+      this.session.outOfAmmo(this.hog);
     }
     this.session.changed();
   }

@@ -65,6 +65,11 @@ export class Armory {
   /** Something a HUD would show changed. */
   changed(): void {}
 
+  /** Their weapon just ran dry: back to what they spawned with. */
+  outOfAmmo(hog: HedgehogActor): void {
+    this.equip(hog, this.defaultWeaponOf(hog));
+  }
+
   equip(hog: HedgehogActor, kind: WeaponKind): Weapon {
     this.weapons.get(hog)?.destroy();
     const weapon = new Weapon(this, hog, kind);

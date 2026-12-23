@@ -20,7 +20,7 @@ export type GameEvents = {
     owner: HedgehogActor;
   };
   /** A hog picked up a weapon or a pizza. */
-  pickup: { hog: HedgehogActor; kind: PickupKind };
+  pickup: { hog: HedgehogActor; kind: PickupKind | WeaponKind };
   /** Hog Wars started, moved on a phase, or stopped. */
   hogwars: HogWarsStatus;
   /** The full-screen game opened over the page (this game pauses), or closed. */

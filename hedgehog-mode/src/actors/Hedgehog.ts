@@ -205,6 +205,9 @@ export class HedgehogActor extends Actor {
 
   /** Called by a {@link SpiderWebActor} when it latches onto this hog. */
   attachWeb(web: SpiderWebActor): void {
+    // Swinging is the player's (and physics'): the AI drops its route, which
+    // would otherwise keep steering, and braking, him mid-swing.
+    this.ai.yieldToPlayer();
     this.attachedWeb = web;
     // Pass through platforms while swinging.
     this.collisionFilterOverride = NO_PLATFORM_COLLISION_FILTER;
@@ -218,6 +221,8 @@ export class HedgehogActor extends Actor {
     this.attachedWeb = undefined;
     this.webClimbDirection = 0;
     this.collisionFilterOverride = undefined;
+    // Idle time counts from letting go, like a key.
+    this.ai.yieldToPlayer();
   }
 
   updateSprite(

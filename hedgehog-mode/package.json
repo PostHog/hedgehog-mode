@@ -1,6 +1,6 @@
 {
   "name": "@posthog/hedgehog-mode",
-  "version": "0.5.2",
+  "version": "0.6.2",
   "description": "hedgehog mode",
   "license": "MIT",
   "author": "Ben White",

@@ -6,12 +6,12 @@ import type { HedgehogActor } from "../actors/Hedgehog";
 import { COLLISIONS } from "../misc/collisions";
 import type { GameElement, UpdateTicker } from "../types";
 import { segmentHitsBox, Vec } from "./aim";
-import type { HogWars } from "./session";
+import type { Armory } from "./armory";
 import { WEAPONS, WeaponKind } from "./weapons";
 
 /** Matter steps at 60Hz, and our velocities are px per step. */
 export const STEP_MS = 1000 / 60;
-const GRENADE_FUSE_MS = 1600;
+export const GRENADE_FUSE_MS = 1600;
 const SHOT_LIFETIME_MS = 4000;
 const PLAYER_TRACER = 0xf9bd2b;
 const BOT_TRACER = 0xff6a3d;
@@ -41,7 +41,7 @@ export class Shot implements Projectile {
   private trailCooldown = 0;
 
   constructor(
-    private session: HogWars,
+    private session: Armory,
     readonly owner: HedgehogActor,
     readonly kind: WeaponKind,
     position: Vec,
@@ -195,7 +195,7 @@ export class Grenade extends Actor implements Projectile {
   private cancelFuse: () => void;
 
   constructor(
-    private session: HogWars,
+    private session: Armory,
     readonly owner: HedgehogActor,
     position: Vec,
     velocity: Vec
@@ -212,6 +212,7 @@ export class Grenade extends Actor implements Projectile {
     ]);
     this.setPosition(position);
     this.setVelocity(velocity);
+    this.update({ deltaMS: 0, deltaTime: 0 });
     this.cancelFuse = session.game.clock.after(GRENADE_FUSE_MS, () => {
       this.session.explode(this.position, "grenade", this.owner);
       this.session.game.removeElement(this);
@@ -235,6 +236,15 @@ export class Grenade extends Actor implements Projectile {
     return this.rigidBody!.velocity;
   }
 
+  update(ticker: UpdateTicker): void {
+    // Up through platforms and down onto them, like a jumping hog.
+    this.collisionFilter.mask =
+      this.velocity.y < -0.1
+        ? COLLISIONS.GROUND
+        : COLLISIONS.GROUND | COLLISIONS.PLATFORM;
+    super.update(ticker);
+  }
+
   beforeUnload(): void {
     this.cancelFuse();
     gsap.killTweensOf(this.sprite!);
@@ -246,7 +256,7 @@ export class Grenade extends Actor implements Projectile {
 
 /** A soft dot that swells and fades: smoke, dust, the flash of a hit. */
 export function puff(
-  session: HogWars,
+  session: Armory,
   at: Vec,
   color: number,
   radius: number,
@@ -266,19 +276,19 @@ export function puff(
 }
 
 /** A bullet hitting something: dust, and a hot fleck in the middle. */
-export function spark(session: HogWars, at: Vec): void {
+export function spark(session: Armory, at: Vec): void {
   puff(session, at, 0x55504a, 4, 0.7);
   puff(session, at, 0xff8a3d, 2.5, 1);
 }
 
 /** The pop at the barrel, so every shot reads even if the round doesn't. */
-export function muzzleFlash(session: HogWars, at: Vec): void {
+export function muzzleFlash(session: Armory, at: Vec): void {
   puff(session, at, 0xff8a3d, 5, 0.9);
   puff(session, at, 0xffffff, 2.5, 1);
 }
 
 /** The visible blast of an explosion: a flash and a ring out to its radius. */
-export function blast(session: HogWars, at: Vec, radius: number): void {
+export function blast(session: Armory, at: Vec, radius: number): void {
   const stage = session.game.app.stage;
   const flash = new Graphics().circle(0, 0, radius * 0.6).fill(0xfff4c2);
   const ring = new Graphics()

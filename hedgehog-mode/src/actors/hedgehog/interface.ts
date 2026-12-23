@@ -27,8 +27,6 @@ const cheatSheetMessages: GameUIProps["messages"] = [
   {
     words: [
       "try",
-      { text: "fff", style: { color: "orange" } },
-      "or",
       { text: "fire", style: { color: "orange" } },
       "to heat things up.",
       { text: "hello", style: { fontWeight: "bold" } },
@@ -60,6 +58,17 @@ const cheatSheetMessages: GameUIProps["messages"] = [
       { text: "hogwars", style: { color: "red", fontWeight: "bold" } },
       "and everyone gets a gun.",
       "click to fire. it's a disruption-focused growth strategy",
+    ],
+  },
+  {
+    words: [
+      "just want the one?",
+      "type",
+      { text: "gun,", style: { color: "red" } },
+      { text: "bazooka", style: { color: "orange" } },
+      "or",
+      { text: "grenade", style: { color: "green" } },
+      "and skip procurement",
     ],
   },
   {

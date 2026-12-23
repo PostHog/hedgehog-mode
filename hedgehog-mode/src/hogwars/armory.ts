@@ -4,11 +4,12 @@ import { FlameActor } from "../items/Flame";
 import { ShovedElement } from "../items/ShovedElement";
 import { solidPlatforms } from "../items/SyncedPlatform";
 import type { HedgehogModeInterface } from "../types";
-import type { Vec } from "./aim";
+import { segmentHitsBox, Vec } from "./aim";
 import {
   blast,
   distanceToBounds,
   Grenade,
+  GRENADE_FUSE_MS,
   muzzleFlash,
   Projectile,
   Shot,
@@ -16,6 +17,8 @@ import {
 } from "./projectiles";
 import { Weapon, WEAPONS, WeaponKind } from "./weapons";
 
+// About half a grenade, so its lob's drawn landing where its edge does.
+const GRENADE_RADIUS = 8;
 // Explosions blow a hole in the arena's ground this big, for their splash.
 const CRATER = 0.45;
 
@@ -82,7 +85,10 @@ export class Armory {
     this.lobbing = false;
   }
 
-  /** The lob, dotted: from his paw to wherever the grenade first lands. */
+  /**
+   * The lob, dotted: from his paw to wherever the grenade first lands, or goes
+   * off. Like the grenade, it goes up through platforms and lands on top.
+   */
   protected drawLob(g: Graphics, hog: HedgehogActor | undefined): void {
     const weapon = hog && this.weapons.get(hog);
     if (!this.lobbing || !weapon?.aim || hog!.isDead) {
@@ -96,13 +102,26 @@ export class Armory {
         .map((el) => el.rigidBody!.bounds),
     ];
     const path = weapon.flightPath(
-      ({ x, y }) =>
-        y >= (this.game.level?.groundY(x) ?? window.innerHeight) ||
-        x < 0 ||
-        x > window.innerWidth ||
-        solid.some(
-          (b) => x > b.min.x && x < b.max.x && y > b.min.y && y < b.max.y
-        )
+      (from, to) => {
+        // Swept: page platforms are thinner than a step.
+        const hits =
+          to.y > from.y
+            ? solid
+                .map((b) => segmentHitsBox(from, to, b, GRENADE_RADIUS))
+                .filter((hit) => hit !== null)
+            : [];
+        if (hits.length) {
+          return Math.min(...hits);
+        }
+        const { x, y } = to;
+        const ground = this.game.level?.groundY(x) ?? window.innerHeight;
+        const over = y + GRENADE_RADIUS - ground;
+        if (over >= 0) {
+          return Math.max(0, 1 - over / Math.max(over, y - from.y));
+        }
+        return x < 0 || x > window.innerWidth ? 1 : null;
+      },
+      Math.round(GRENADE_FUSE_MS / STEP_MS)
     );
     path.forEach(({ x, y }, i) => {
       if (i % 3 === 2 || i === path.length - 1) {

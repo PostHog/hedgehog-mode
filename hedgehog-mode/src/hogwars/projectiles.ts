@@ -11,7 +11,7 @@ import { WEAPONS, WeaponKind } from "./weapons";
 
 /** Matter steps at 60Hz, and our velocities are px per step. */
 export const STEP_MS = 1000 / 60;
-const GRENADE_FUSE_MS = 1600;
+export const GRENADE_FUSE_MS = 1600;
 const SHOT_LIFETIME_MS = 4000;
 const PLAYER_TRACER = 0xf9bd2b;
 const BOT_TRACER = 0xff6a3d;
@@ -212,6 +212,7 @@ export class Grenade extends Actor implements Projectile {
     ]);
     this.setPosition(position);
     this.setVelocity(velocity);
+    this.update({ deltaMS: 0, deltaTime: 0 });
     this.cancelFuse = session.game.clock.after(GRENADE_FUSE_MS, () => {
       this.session.explode(this.position, "grenade", this.owner);
       this.session.game.removeElement(this);
@@ -233,6 +234,15 @@ export class Grenade extends Actor implements Projectile {
 
   get velocity(): Vec {
     return this.rigidBody!.velocity;
+  }
+
+  update(ticker: UpdateTicker): void {
+    // Up through platforms and down onto them, like a jumping hog.
+    this.collisionFilter.mask =
+      this.velocity.y < -0.1
+        ? COLLISIONS.GROUND
+        : COLLISIONS.GROUND | COLLISIONS.PLATFORM;
+    super.update(ticker);
   }
 
   beforeUnload(): void {

@@ -3,7 +3,7 @@ import type { HedgehogActor, HeldItem } from "../actors/Hedgehog";
 import type { UpdateTicker } from "../types";
 import type { AvailableSpriteFrames } from "../sprites/sprites";
 import { BODY_Y_OFFSETS } from "../sprites/body-offsets";
-import { ballisticVelocity, flightPath, gaussian, Vec } from "./aim";
+import { flightPath, gaussian, lobVelocity, Vec } from "./aim";
 import type { Armory } from "./armory";
 
 export type WeaponKind = "gun" | "bazooka" | "grenade";
@@ -74,6 +74,7 @@ export const WEAPONS: Record<WeaponKind, WeaponDefinition> = {
   },
   grenade: {
     projectile: "grenade",
+    // At least: see MAX_LOB_SPEED.
     speed: 15,
     damage: 55,
     splashRadius: 110,
@@ -94,6 +95,9 @@ export const WEAPONS: Record<WeaponKind, WeaponDefinition> = {
 const FRAME = 80;
 // Lobs with nothing to aim at go out at this angle above the horizontal.
 const DEFAULT_LOB_ANGLE = 0.6;
+// Aimed further than its usual speed goes, a grenade's thrown harder, up to
+// this: ~1150px straight up, so the top of most screens from the floor.
+const MAX_LOB_SPEED = 36;
 
 /**
  * A weapon in a hog's paws. The `-held` art already includes the paw gripping
@@ -194,7 +198,13 @@ export class Weapon implements HeldItem {
     const { projectile, speed } = this.definition;
     if (projectile === "grenade") {
       return this.aim
-        ? ballisticVelocity(muzzle, this.aim, speed, this.session.gravity)
+        ? lobVelocity(
+            muzzle,
+            this.aim,
+            speed,
+            MAX_LOB_SPEED,
+            this.session.gravity
+          )
         : {
             x: this.facing * speed * Math.cos(DEFAULT_LOB_ANGLE),
             y: -speed * Math.sin(DEFAULT_LOB_ANGLE),
@@ -208,10 +218,14 @@ export class Weapon implements HeldItem {
     return { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed };
   }
 
-  /** Where a throw would go now, till `stop` says it's landed: the lob. */
-  flightPath(stop: (at: Vec) => boolean): Vec[] {
+  /** Where a throw would go now, for `steps` or till its `landing`: the lob. */
+  flightPath(
+    landing: (from: Vec, to: Vec) => number | null,
+    steps: number
+  ): Vec[] {
     const muzzle = this.muzzle();
-    return flightPath(muzzle, this.launch(muzzle), this.session.gravity, stop);
+    const velocity = this.launch(muzzle);
+    return flightPath(muzzle, velocity, this.session.gravity, landing, steps);
   }
 
   /** Where shots leave, in world space. */

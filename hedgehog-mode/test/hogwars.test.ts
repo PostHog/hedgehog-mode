@@ -4,6 +4,7 @@ import {
   ballisticVelocity,
   flightPath,
   leadTarget,
+  lobVelocity,
   segmentHitsBox,
 } from "../src/hogwars/aim";
 import { pickTarget } from "../src/ai/pick";
@@ -50,17 +51,55 @@ describe("aim", () => {
     expect(v.y).toBeLessThan(0); // thrown up, screen y is down
   });
 
+  it("out of reach, throws at it as steeply as it's aimed, never flatter than 45°", () => {
+    const gravity = 0.5556;
+    const up = ballisticVelocity(from, { x: 50, y: -2000 }, 15, gravity);
+    expect(-up.y).toBeGreaterThan(up.x * 5); // nearly straight up
+    const far = ballisticVelocity(from, { x: 5000, y: 0 }, 15, gravity);
+    expect(-far.y).toBeCloseTo(far.x); // 45°, for distance
+  });
+
+  it("throws harder at what's too far or high, and drops onto it", () => {
+    const gravity = 0.5556;
+    for (const to of [
+      { x: 100, y: -700 },
+      { x: -900, y: -300 },
+      { x: 1100, y: 0 },
+    ]) {
+      const v = lobVelocity(from, to, 15, 36, gravity);
+      const t = to.x / v.x;
+      expect(v.y * t + 0.5 * gravity * t * t).toBeCloseTo(to.y, 3);
+      expect(v.y + gravity * t).toBeGreaterThan(0); // on its way down
+      expect(Math.hypot(v.x, v.y)).toBeLessThan(36);
+    }
+    // In reach: the usual throw.
+    const near = lobVelocity(from, { x: 200, y: 0 }, 15, 36, gravity);
+    expect(Math.hypot(near.x, near.y)).toBeCloseTo(15);
+  });
+
   it("draws the lob step by step, to where it lands, and no further", () => {
     const gravity = 0.5556;
     const to = { x: 300, y: 40 };
     const v = ballisticVelocity(from, to, 15, gravity);
-    const path = flightPath(from, v, gravity, (p) => p.x > 0 && p.y >= to.y);
+    const path = flightPath(
+      from,
+      v,
+      gravity,
+      (_, p) => (p.x > 0 && p.y >= to.y ? 1 : null),
+      240
+    );
     const landed = path[path.length - 1];
     // Matter moves it in whole steps, so it lands within a step of the target.
     expect(Math.abs(landed.x - to.x)).toBeLessThan(Math.abs(v.x) * 2);
     expect(Math.min(...path.map((p) => p.y))).toBeLessThan(0); // it arcs up
     // Something in the way: it stops there.
-    const wall = flightPath(from, v, gravity, (p) => p.x >= 100);
+    const wall = flightPath(
+      from,
+      v,
+      gravity,
+      (_, p) => (p.x >= 100 ? 1 : null),
+      240
+    );
     expect(wall[wall.length - 1].x).toBeGreaterThanOrEqual(100);
     expect(wall[wall.length - 2].x).toBeLessThan(100);
   });

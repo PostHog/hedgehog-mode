@@ -62,6 +62,17 @@ const cheatSheetMessages: GameUIProps["messages"] = [
   },
   {
     words: [
+      "just want the one?",
+      "type",
+      { text: "gun,", style: { color: "red" } },
+      { text: "bazooka", style: { color: "orange" } },
+      "or",
+      { text: "grenade", style: { color: "green" } },
+      "and skip procurement",
+    ],
+  },
+  {
+    words: [
       "type",
       { text: "hundy", style: { color: "green", fontWeight: "bold" } },
       "and make it rain. finance has been told it's a rounding error",

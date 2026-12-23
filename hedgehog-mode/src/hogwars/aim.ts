@@ -7,8 +7,8 @@ export type Box = { min: Vec; max: Vec };
 /**
  * Launch velocity that lands a projectile fired at `speed` from `from` on `to`
  * under `gravity` (px/step², downwards). Takes the low arc, or the high one
- * when `high` is set. Out of range, it throws at 45° toward the target, which
- * is as far as it can go.
+ * when `high` is set. Out of range, it gets as close as it can: 45° for
+ * distance, or straight at the target when that's steeper, for height.
  */
 export function ballisticVelocity(
   from: Vec,
@@ -26,7 +26,7 @@ export function ballisticVelocity(
   const root = v2 * v2 - gravity * (gravity * x * x + 2 * y * v2);
   const angle =
     root < 0
-      ? Math.PI / 4
+      ? Math.max(Math.PI / 4, Math.atan2(y, x))
       : Math.atan((v2 + (high ? 1 : -1) * Math.sqrt(root)) / (gravity * x));
   return {
     x: direction * speed * Math.cos(angle),
@@ -35,28 +35,53 @@ export function ballisticVelocity(
 }
 
 /**
+ * A throw from `from` that lands on `to`: at `speed` if that reaches, or just
+ * hard enough (up to `maxSpeed`) and dropping onto it from above if not.
+ */
+export function lobVelocity(
+  from: Vec,
+  to: Vec,
+  speed: number,
+  maxSpeed: number,
+  gravity: number
+): Vec {
+  const rise = from.y - to.y;
+  // The slowest throw that gets there, and a hair over for rounding.
+  const needed =
+    1.01 * Math.sqrt(gravity * (rise + Math.hypot(to.x - from.x, rise)));
+  return needed <= speed
+    ? ballisticVelocity(from, to, speed, gravity)
+    : ballisticVelocity(from, to, Math.min(needed, maxSpeed), gravity, true);
+}
+
+/**
  * Where something launched at `velocity` from `from` flies under `gravity`, a
- * point per step (the way Matter moves it), until `stop` says it's landed on
- * something or `steps` run out.
+ * point per step (the way Matter moves it), for `steps` or until it lands:
+ * `landing` says how far along a step that is (0..1), or null if it doesn't.
  */
 export function flightPath(
   from: Vec,
   velocity: Vec,
   gravity: number,
-  stop: (at: Vec) => boolean,
-  steps = 240
+  landing: (from: Vec, to: Vec) => number | null,
+  steps: number
 ): Vec[] {
   const path: Vec[] = [];
-  let { x, y } = from;
+  let at = from;
   let vy = velocity.y;
   for (let i = 0; i < steps; i++) {
     vy += gravity;
-    x += velocity.x;
-    y += vy;
-    path.push({ x, y });
-    if (stop({ x, y })) {
+    const next = { x: at.x + velocity.x, y: at.y + vy };
+    const landed = landing(at, next);
+    if (landed !== null) {
+      path.push({
+        x: at.x + velocity.x * landed,
+        y: at.y + vy * landed,
+      });
       break;
     }
+    path.push(next);
+    at = next;
   }
   return path;
 }

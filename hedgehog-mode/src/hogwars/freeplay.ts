@@ -48,9 +48,14 @@ export class FreePlay extends Armory implements GameElement {
   private listenToClicks(): void {
     const signal = this.listening.signal;
     let stopFiring: (() => void) | undefined;
-    const release = () => {
+    // Our press, not the page's: dragging it about mustn't select text.
+    let pressed = false;
+    // Let go (throwing a held grenade), or called off (not throwing it).
+    const release = (throwIt: boolean) => {
+      pressed = false;
       stopFiring?.();
       stopFiring = undefined;
+      this.endLob(this.game.getPlayableHedgehog(), throwIt);
     };
     const fire = () => {
       const player = this.game.getPlayableHedgehog();
@@ -81,14 +86,29 @@ export class FreePlay extends Armory implements GameElement {
         player.ai.yieldToPlayer();
         // At the click: update() only catches up with the mouse next frame.
         this.weapons.get(player)!.aim = point;
-        release();
+        release(false);
+        pressed = true;
+        // A grenade waits for the release, showing where it'll go.
+        if (this.startLob(player)) {
+          return;
+        }
         fire();
         stopFiring = this.game.clock.every(100, fire);
       },
       { signal }
     );
-    for (const type of ["pointerup", "pointercancel", "blur"]) {
-      window.addEventListener(type, release, { signal });
+    window.addEventListener("pointerup", () => release(true), { signal });
+    window.addEventListener(
+      "selectstart",
+      (e) => {
+        if (pressed) {
+          e.preventDefault();
+        }
+      },
+      { signal }
+    );
+    for (const type of ["pointercancel", "blur"]) {
+      window.addEventListener(type, () => release(false), { signal });
     }
   }
 
@@ -148,8 +168,14 @@ export class FreePlay extends Armory implements GameElement {
     if (weapon) {
       const mouse = this.game.mousePosition;
       weapon.aim = mouse ? { x: mouse.x, y: mouse.y } : null;
+      // Lining up a lob: face it, so the line starts from the right paw.
+      if (this.lobbing && mouse) {
+        const x = player.rigidBody!.position.x;
+        player.setDirection(mouse.x < x ? "left" : "right");
+      }
     }
     this.drawAmmo();
+    this.drawLob(this.overlay, player);
   }
 
   /** What's left in each weapon, over its holder's head: pips, or a bar. */

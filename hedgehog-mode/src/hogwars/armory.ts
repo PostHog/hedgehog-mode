@@ -1,3 +1,4 @@
+import type { Graphics } from "pixi.js";
 import type { HedgehogActor } from "../actors/Hedgehog";
 import { FlameActor } from "../items/Flame";
 import { ShovedElement } from "../items/ShovedElement";
@@ -28,6 +29,8 @@ export class Armory {
   /** Downwards acceleration, px per step², from the engine's gravity. */
   readonly gravity: number;
   protected weapons = new Map<HedgehogActor, Weapon>();
+  /** The trigger's held on a grenade: show the lob, throw on release. */
+  protected lobbing = false;
 
   constructor(readonly game: HedgehogModeInterface) {
     const { gravity } = game.engine;
@@ -60,6 +63,64 @@ export class Armory {
 
   platforms() {
     return solidPlatforms(this.game.elements);
+  }
+
+  /**
+   * A grenade's pressed trigger: the lob shows (see `drawLob`) till it's let
+   * go. Anything else fires as usual. True if it's a lob.
+   */
+  protected startLob(hog: HedgehogActor): boolean {
+    this.lobbing = this.weapons.get(hog)?.definition.projectile === "grenade";
+    return this.lobbing;
+  }
+
+  /** Let go: throw it, unless the press was called off (blur, cancel). */
+  protected endLob(hog: HedgehogActor | undefined, throwIt: boolean): void {
+    if (this.lobbing && throwIt && hog && !hog.isDead) {
+      hog.fireAbilities();
+    }
+    this.lobbing = false;
+  }
+
+  /** The lob, dotted: from his paw to wherever the grenade first lands. */
+  protected drawLob(g: Graphics, hog: HedgehogActor | undefined): void {
+    const weapon = hog && this.weapons.get(hog);
+    if (!this.lobbing || !weapon?.aim || hog!.isDead) {
+      return;
+    }
+    // Page platforms, the arena's floating islands, and the floor.
+    const solid = [
+      ...this.platforms().map((p) => p.rigidBody.bounds),
+      ...this.game.elements
+        .filter((el) => el.rigidBody?.label === "FloatingPlatform")
+        .map((el) => el.rigidBody!.bounds),
+    ];
+    const path = weapon.flightPath(
+      ({ x, y }) =>
+        y >= (this.game.level?.groundY(x) ?? window.innerHeight) ||
+        x < 0 ||
+        x > window.innerWidth ||
+        solid.some(
+          (b) => x > b.min.x && x < b.max.x && y > b.min.y && y < b.max.y
+        )
+    );
+    path.forEach(({ x, y }, i) => {
+      if (i % 3 === 2 || i === path.length - 1) {
+        const size = i === path.length - 1 ? 4 : 2;
+        g.rect(
+          Math.round(x) - size / 2 - 1,
+          Math.round(y) - size / 2 - 1,
+          size + 2,
+          size + 2
+        ).fill({ color: 0x000000, alpha: 0.5 });
+        g.rect(
+          Math.round(x) - size / 2,
+          Math.round(y) - size / 2,
+          size,
+          size
+        ).fill(0xffffff);
+      }
+    });
   }
 
   /** Something a HUD would show changed. */

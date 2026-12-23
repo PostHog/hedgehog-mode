@@ -3,7 +3,7 @@ import type { HedgehogActor, HeldItem } from "../actors/Hedgehog";
 import type { UpdateTicker } from "../types";
 import type { AvailableSpriteFrames } from "../sprites/sprites";
 import { BODY_Y_OFFSETS } from "../sprites/body-offsets";
-import { ballisticVelocity, gaussian, Vec } from "./aim";
+import { ballisticVelocity, flightPath, gaussian, Vec } from "./aim";
 import type { Armory } from "./armory";
 
 export type WeaponKind = "gun" | "bazooka" | "grenade";
@@ -164,26 +164,9 @@ export class Weapon implements HeldItem {
       this.hog.setDirection(this.aim.x < x ? "left" : "right");
       this.update({ deltaMS: 0, deltaTime: 0 });
     }
-    const { projectile, speed, spread, recoil } = this.definition;
+    const { spread, recoil } = this.definition;
     const muzzle = this.muzzle();
-    const facing = this.facing;
-
-    let velocity: Vec;
-    if (projectile === "grenade") {
-      velocity = this.aim
-        ? ballisticVelocity(muzzle, this.aim, speed, this.session.gravity)
-        : {
-            x: facing * speed * Math.cos(DEFAULT_LOB_ANGLE),
-            y: -speed * Math.sin(DEFAULT_LOB_ANGLE),
-          };
-    } else {
-      const angle = this.aim
-        ? Math.atan2(this.aim.y - muzzle.y, this.aim.x - muzzle.x)
-        : facing > 0
-          ? 0
-          : Math.PI;
-      velocity = { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed };
-    }
+    let velocity = this.launch(muzzle);
     const jitter = gaussian(spread);
     velocity = {
       x: velocity.x * Math.cos(jitter) - velocity.y * Math.sin(jitter),
@@ -204,6 +187,31 @@ export class Weapon implements HeldItem {
       this.session.outOfAmmo(this.hog);
     }
     this.session.changed();
+  }
+
+  /** How a shot leaves `muzzle`, before spread: at the aim, or straight ahead. */
+  private launch(muzzle: Vec): Vec {
+    const { projectile, speed } = this.definition;
+    if (projectile === "grenade") {
+      return this.aim
+        ? ballisticVelocity(muzzle, this.aim, speed, this.session.gravity)
+        : {
+            x: this.facing * speed * Math.cos(DEFAULT_LOB_ANGLE),
+            y: -speed * Math.sin(DEFAULT_LOB_ANGLE),
+          };
+    }
+    const angle = this.aim
+      ? Math.atan2(this.aim.y - muzzle.y, this.aim.x - muzzle.x)
+      : this.facing > 0
+        ? 0
+        : Math.PI;
+    return { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed };
+  }
+
+  /** Where a throw would go now, till `stop` says it's landed: the lob. */
+  flightPath(stop: (at: Vec) => boolean): Vec[] {
+    const muzzle = this.muzzle();
+    return flightPath(muzzle, this.launch(muzzle), this.session.gravity, stop);
   }
 
   /** Where shots leave, in world space. */

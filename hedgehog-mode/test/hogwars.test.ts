@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { GameClock } from "../src/misc/clock";
 import {
   ballisticVelocity,
+  flightPath,
   leadTarget,
   segmentHitsBox,
 } from "../src/hogwars/aim";
@@ -47,6 +48,21 @@ describe("aim", () => {
     const t = to.x / v.x;
     expect(from.y + v.y * t + 0.5 * gravity * t * t).toBeCloseTo(to.y, 3);
     expect(v.y).toBeLessThan(0); // thrown up, screen y is down
+  });
+
+  it("draws the lob step by step, to where it lands, and no further", () => {
+    const gravity = 0.5556;
+    const to = { x: 300, y: 40 };
+    const v = ballisticVelocity(from, to, 15, gravity);
+    const path = flightPath(from, v, gravity, (p) => p.x > 0 && p.y >= to.y);
+    const landed = path[path.length - 1];
+    // Matter moves it in whole steps, so it lands within a step of the target.
+    expect(Math.abs(landed.x - to.x)).toBeLessThan(Math.abs(v.x) * 2);
+    expect(Math.min(...path.map((p) => p.y))).toBeLessThan(0); // it arcs up
+    // Something in the way: it stops there.
+    const wall = flightPath(from, v, gravity, (p) => p.x >= 100);
+    expect(wall[wall.length - 1].x).toBeGreaterThanOrEqual(100);
+    expect(wall[wall.length - 2].x).toBeLessThan(100);
   });
 
   it("leads a moving target", () => {

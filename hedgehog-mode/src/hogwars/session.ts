@@ -703,30 +703,39 @@ export class HogWars extends Armory implements GameElement {
       }
       e.preventDefault();
       stopFiring?.();
+      // A grenade waits for the release, showing where it'll go.
+      const player = this.game.getPlayableHedgehog();
+      if (player && this.startLob(player)) {
+        return;
+      }
       fire();
       // Game time, like the `f` key: holding through a pause queues nothing.
       stopFiring = this.game.clock.every(100, fire);
     };
-    const onUp = () => {
+    // Let go (throwing a held grenade), or called off (not throwing it).
+    const release = (throwIt: boolean) => {
       stopFiring?.();
       stopFiring = undefined;
+      this.endLob(this.game.getPlayableHedgehog(), throwIt);
     };
+    const onUp = () => release(true);
+    const onCancel = () => release(false);
 
     cursors.default = "crosshair";
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerdown", onDown);
     window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-    window.addEventListener("blur", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel);
     return () => {
-      onUp();
+      onCancel();
       cursors.default = cursorBefore;
       canvas.style.cursor = "";
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      window.removeEventListener("blur", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
     };
   }
 
@@ -771,6 +780,7 @@ export class HogWars extends Armory implements GameElement {
         });
       }
     }
+    this.drawLob(g, this.game.getPlayableHedgehog());
   }
 
   private flashHit(hog: HedgehogActor): void {

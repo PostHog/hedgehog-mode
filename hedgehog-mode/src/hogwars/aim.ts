@@ -35,6 +35,33 @@ export function ballisticVelocity(
 }
 
 /**
+ * Where something launched at `velocity` from `from` flies under `gravity`, a
+ * point per step (the way Matter moves it), until `stop` says it's landed on
+ * something or `steps` run out.
+ */
+export function flightPath(
+  from: Vec,
+  velocity: Vec,
+  gravity: number,
+  stop: (at: Vec) => boolean,
+  steps = 240
+): Vec[] {
+  const path: Vec[] = [];
+  let { x, y } = from;
+  let vy = velocity.y;
+  for (let i = 0; i < steps; i++) {
+    vy += gravity;
+    x += velocity.x;
+    y += vy;
+    path.push({ x, y });
+    if (stop({ x, y })) {
+      break;
+    }
+  }
+  return path;
+}
+
+/**
  * Where to aim to hit a target moving at `velocity`, for a shot travelling at
  * `speed` in a straight line. Iterates the flight time a few times, which
  * converges plenty for anything slower than the shot.

@@ -101,6 +101,32 @@ pnpm --dir hedgehog-mode-anywhere run:firefox
 
 Lint the Firefox manifest and package store-submission ZIPs with `pnpm --dir hedgehog-mode-anywhere lint:firefox`, `pnpm --dir hedgehog-mode-anywhere package:firefox`, and `pnpm --dir hedgehog-mode-anywhere package:chrome`.
 
+## 🚢 Releasing
+
+To release to the Chrome Web Store, bump `version` in both `manifest.json` and `package.json` (the build fails if they differ) and merge to `main`. Engine changes only reach the extension with its next version bump.
+
+The [release workflow](../.github/workflows/chrome-web-store.yml) then builds the package, waits for a reviewer to approve it, and submits it for review. Chrome publishes it when the review passes. Firefox isn't automated.
+
+To retry, re-run the failed jobs, or run the workflow by hand from `main`, which releases what is on `main` now. If the failed run already uploaded the package, also check `skip_upload`, because the store doesn't take the same version twice.
+
+### Set up releases
+
+Until this is done, the workflow skips the release without failing. Afterwards, run it by hand to release a version it skipped.
+
+Create a `chrome-web-store` environment in the repository settings:
+
+- **Limit it to the `main` branch and add required reviewers.** The service account can manage every item under PostHog's publisher, not just this one. The workflow won't use the environment while it has no reviewers.
+- Add these variables. None of them are secrets:
+
+| Variable                                      | Value                                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `CHROME_WEB_STORE_PUBLISHER_ID`               | The ID in **Publisher > Settings** of the Chrome Web Store developer dashboard       |
+| `CHROME_WEB_STORE_ITEM_ID`                    | The extension's ID, in its store URL                                                 |
+| `CHROME_WEB_STORE_SERVICE_ACCOUNT`            | The email of the Google Cloud service account, a member of the publisher             |
+| `CHROME_WEB_STORE_WORKLOAD_IDENTITY_PROVIDER` | The workload identity provider that lets this repository act as that service account |
+
+The store item has to belong to PostHog's publisher, and the identity provider has to trust this repository in the `chrome-web-store` environment.
+
 ## 🚀 Usage
 
 1. Click the hedgehog icon in your toolbar to open the settings popup

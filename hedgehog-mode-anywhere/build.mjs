@@ -49,6 +49,14 @@ async function packageExtensions() {
   const chromeManifest = JSON.parse(
     await readFile(join(root, "manifest.json"), "utf8")
   );
+  const { version } = JSON.parse(
+    await readFile(join(root, "package.json"), "utf8")
+  );
+  if (chromeManifest.version !== version) {
+    throw new Error(
+      `manifest.json is at ${chromeManifest.version} but package.json is at ${version}: bump both`
+    );
+  }
   const firefoxManifest = {
     ...chromeManifest,
     background: { scripts: ["dist/background.js"] },

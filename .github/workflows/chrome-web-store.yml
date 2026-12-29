@@ -1,0 +1,220 @@
+name: Release browser extension
+
+# Submits hedgehog-mode-anywhere to the Chrome Web Store when a push to main changes the version in its manifest.
+# Run it by hand to retry. See "Releasing" in hedgehog-mode-anywhere/README.md.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - hedgehog-mode-anywhere/manifest.json
+  workflow_dispatch:
+    inputs:
+      skip_upload:
+        description: Submit the version already uploaded to the store, for a run that uploaded it but failed to submit it
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Named so that it runs with pipefail.
+    shell: bash
+
+jobs:
+  check:
+    name: Check for a new version
+    if: github.repository == 'PostHog/hedgehog-mode' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Reads the environment's protection rules.
+      actions: read
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.environment.outputs.ready == 'true' }}
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      # The extension isn't on npm, so cd.yml's check-package-version can't tell what is released. The store can, but
+      # only a job in the environment can ask it, and that would need an approval for every push.
+      - name: Compare the version with the one before this push
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+          MANIFEST: hedgehog-mode-anywhere/manifest.json
+        run: |
+          version=$(jq -er .version "$MANIFEST")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = 'push' ]; then
+            git fetch --quiet --depth=1 origin "$BEFORE"
+            previous=$(git show "$BEFORE:$MANIFEST" | jq -er .version)
+            if [ "$previous" = "$version" ]; then
+              echo "The version is still $version, so there is nothing to release"
+              exit 0
+            fi
+          fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+      # A job that names a missing environment creates it with no protection, so look before entering it.
+      - name: Check that the chrome-web-store environment is set up
+        id: environment
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          errors="$RUNNER_TEMP/environment-errors"
+          if ! environment=$(gh api "repos/$GITHUB_REPOSITORY/environments/chrome-web-store" 2>"$errors"); then
+            if grep -q 'HTTP 404' "$errors"; then
+              echo "::notice::Skipped version $VERSION: the chrome-web-store environment doesn't exist yet"
+              exit 0
+            fi
+            cat "$errors" >&2
+            exit 1
+          fi
+          reviewers=$(jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length' <<< "$environment")
+          if [ "$reviewers" -eq 0 ]; then
+            echo "::warning::Skipped version $VERSION: the chrome-web-store environment has no required reviewers"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: check
+    if: needs.check.outputs.publish == 'true'
+    uses: ./.github/workflows/extensions.yml
+
+  publish:
+    name: Publish to the Chrome Web Store
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Holds the Chrome Web Store variables. Its reviewers approve each release.
+    environment: chrome-web-store
+    # Uploads replace the item's one draft, so publishes run one at a time.
+    concurrency:
+      group: chrome-web-store-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # The environment's variables can't be read in a job-level `if`, only from inside the job.
+      - name: Check the environment's variables
+        id: config
+        env:
+          CHROME_WEB_STORE_PUBLISHER_ID: ${{ vars.CHROME_WEB_STORE_PUBLISHER_ID }}
+          CHROME_WEB_STORE_ITEM_ID: ${{ vars.CHROME_WEB_STORE_ITEM_ID }}
+          CHROME_WEB_STORE_SERVICE_ACCOUNT: ${{ vars.CHROME_WEB_STORE_SERVICE_ACCOUNT }}
+          CHROME_WEB_STORE_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.CHROME_WEB_STORE_WORKLOAD_IDENTITY_PROVIDER }}
+        run: |
+          missing=()
+          for name in PUBLISHER_ID ITEM_ID SERVICE_ACCOUNT WORKLOAD_IDENTITY_PROVIDER; do
+            variable="CHROME_WEB_STORE_$name"
+            [ -n "${!variable}" ] || missing+=("$variable")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::warning::Nothing was published: the chrome-web-store environment has no ${missing[*]}"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Download the Chrome package
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hedgehog-mode-chrome-${{ github.sha }}
+          path: ${{ runner.temp }}/extension
+
+      - name: Authenticate to Google
+        id: google
+        if: steps.config.outputs.ready == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.CHROME_WEB_STORE_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.CHROME_WEB_STORE_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          access_token_lifetime: 1800s
+
+      # Follows the release workflow in PostHog/extension.
+      - name: Submit to the Chrome Web Store
+        if: steps.config.outputs.ready == 'true'
+        env:
+          ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          CWS_ITEM: publishers/${{ vars.CHROME_WEB_STORE_PUBLISHER_ID }}/items/${{ vars.CHROME_WEB_STORE_ITEM_ID }}
+          SKIP_UPLOAD: ${{ inputs.skip_upload && 'true' || 'false' }}
+          VERSION: ${{ needs.check.outputs.version }}
+          ZIP_FILE: ${{ runner.temp }}/extension/hedgehog-mode-chrome.zip
+        run: |
+          api=https://chromewebstore.googleapis.com
+          response="$RUNNER_TEMP/chrome-web-store.json"
+
+          # Prints the response body, and the error the API sent when the call fails.
+          cws() {
+            : > "$response"
+            if ! curl --fail-with-body -sS -o "$response" -H "Authorization: Bearer $ACCESS_TOKEN" "$@"; then
+              echo "::error::The Chrome Web Store API call failed: $(tr '\n' ' ' < "$response")" >&2
+              exit 1
+            fi
+            cat "$response"
+          }
+
+          # A retried run must not upload the same version twice, which the store rejects.
+          status=$(cws "$api/v2/$CWS_ITEM:fetchStatus")
+          newest=$(jq -r '
+            [.submittedItemRevisionStatus, .publishedItemRevisionStatus][]?.distributionChannels[]?.crxVersion
+            ' <<< "$status" | sort -V | tail -1)
+          if [ -n "$newest" ] && [ "$newest" != "$VERSION" ] &&
+            [ "$(printf '%s\n%s\n' "$newest" "$VERSION" | sort -V | tail -1)" = "$newest" ]; then
+            echo "::error::The store already has version $newest, which is newer than $VERSION"
+            exit 1
+          fi
+          state=$(jq -r --arg version "$VERSION" '
+            [.submittedItemRevisionStatus, .publishedItemRevisionStatus]
+            | map(select(. != null and any(.distributionChannels[]?; .crxVersion == $version)) | .state)
+            | first // empty' <<< "$status")
+          case "$state" in
+            '') ;;
+            PENDING_REVIEW | STAGED | PUBLISHED | PUBLISHED_TO_TESTERS)
+              echo "::notice::The store already has version $VERSION in state $state"
+              exit 0
+              ;;
+            *)
+              echo "::error::The store has version $VERSION in state $state and can't take it again. Bump the version."
+              exit 1
+              ;;
+          esac
+
+          if [ "$SKIP_UPLOAD" = 'true' ]; then
+            echo "Submitting the version already uploaded to the store"
+          else
+            upload_state=$(cws -X POST -T "$ZIP_FILE" "$api/upload/v2/$CWS_ITEM:upload" | jq -r .uploadState)
+            for _ in $(seq 1 30); do
+              case "$upload_state" in
+                IN_PROGRESS | UPLOAD_IN_PROGRESS)
+                  sleep 10
+                  upload_state=$(cws "$api/v2/$CWS_ITEM:fetchStatus" | jq -r .lastAsyncUploadState)
+                  ;;
+                *) break ;;
+              esac
+            done
+            if [ "$upload_state" != 'SUCCEEDED' ]; then
+              echo "::error::The upload ended in state $upload_state. If an earlier run already uploaded $VERSION, retry with skip_upload."
+              cat "$response"
+              exit 1
+            fi
+          fi
+
+          # The store reviews the version, then publishes it with the item's current visibility.
+          publish=$(cws -X POST -H 'Content-Type: application/json' \
+            -d '{"publishType": "DEFAULT_PUBLISH"}' "$api/v2/$CWS_ITEM:publish")
+          jq . <<< "$publish"
+          echo "Submitted version $VERSION for review: $(jq -r .state <<< "$publish")" >> "$GITHUB_STEP_SUMMARY"

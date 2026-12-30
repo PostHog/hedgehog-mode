@@ -2,6 +2,8 @@ name: Browser extension packages
 
 on:
   workflow_dispatch:
+  # chrome-web-store.yml publishes the Chrome package.
+  workflow_call:
 
 permissions:
   contents: read
